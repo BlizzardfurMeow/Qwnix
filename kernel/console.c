@@ -130,6 +130,17 @@ static void vga_putc(char c)
     }
 }
 
+/* Point the blinking VGA hardware cursor (CRT controller 0x3D4/0x3D5)
+ * at the internal cursor position. */
+static void vga_set_hw_cursor(void)
+{
+    uint16_t pos = (uint16_t)(cur_y * VGA_WIDTH + cur_x);
+    outb(0x3D4, 0x0F);
+    outb(0x3D5, (uint8_t)(pos & 0xFF));
+    outb(0x3D4, 0x0E);
+    outb(0x3D5, (uint8_t)(pos >> 8));
+}
+
 /* ---------- public API ---------- */
 
 void console_init(void)
@@ -162,6 +173,11 @@ void console_write(const char *data, int len)
     serial_write(data, len);
     for (int i = 0; i < len; i++)
         vga_putc(data[i]);
+    /* Keep the blinking hardware cursor glued to the internal cursor so
+     * it follows program output and echoed keyboard input. Without this
+     * it only moved on console_clear()/console_cursor() and sat stale
+     * in the corner while the text advanced underneath it. */
+    vga_set_hw_cursor();
 }
 
 void console_puts(const char *s)
@@ -208,15 +224,6 @@ int console_gets(char *buf, int maxlen)
 
 /* ---------- direct VGA access (text editor) ---------- */
 
-static void vga_set_hw_cursor(void)
-{
-    uint16_t pos = (uint16_t)(cur_y * VGA_WIDTH + cur_x);
-    outb(0x3D4, 0x0F);
-    outb(0x3D5, (uint8_t)(pos & 0xFF));
-    outb(0x3D4, 0x0E);
-    outb(0x3D5, (uint8_t)(pos >> 8));
-}
-
 void console_cursor(int x, int y)
 {
     if (x < 0)
@@ -235,6 +242,19 @@ void console_cursor(int x, int y)
 void console_sync_cursor(void)
 {
     vga_set_hw_cursor();
+}
+
+/* Regression guard: read the hardware cursor back from the CRT
+ * controller and report whether it sits at the internal cursor.
+ * Returns 0 when in sync, non-zero when it has drifted. */
+int console_cursor_synced(void)
+{
+    outb(0x3D4, 0x0F);
+    int lo = inb(0x3D5);
+    outb(0x3D4, 0x0E);
+    int hi = inb(0x3D5);
+    return ((uint16_t)(lo | (hi << 8)) ==
+            (uint16_t)(cur_y * VGA_WIDTH + cur_x)) ? 0 : 1;
 }
 
 void console_vga_write(const char *s, int n, int attr)

@@ -28,6 +28,10 @@ void console_vga_write(const char *s, int n, int attr);
 /* Reposition the blinking hardware cursor at the internal cursor. */
 void console_sync_cursor(void);
 
+/* Returns 0 when the blinking hardware cursor matches the internal
+ * cursor position, non-zero when it has drifted. */
+int console_cursor_synced(void);
+
 void kprintf(const char *fmt, ...);
 
 #endif /* CONSOLE_H */

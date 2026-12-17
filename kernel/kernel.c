@@ -134,6 +134,12 @@ void selftest(void)
            strstr(buf, "lsdir") != NULL && strstr(buf, "moved.txt") != NULL,
            "ls lists entries");
 
+    /* --- blinking cursor regression: the VGA hardware cursor used to
+     * only move on console_clear()/console_cursor(), so it stayed
+     * stuck in the corner while output and typed input advanced the
+     * internal cursor. console_write() now re-syncs it. --- */
+    expect(console_cursor_synced() == 0, "hardware cursor follows output");
+
     int y, mo, d, h, mi, s;
     int rc = rtc_read(&y, &mo, &d, &h, &mi, &s);
     expect(rc == 0 && y >= 2000 && y <= 2099 && mo >= 1 && mo <= 12,
