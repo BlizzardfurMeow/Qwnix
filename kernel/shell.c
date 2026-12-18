@@ -2,6 +2,7 @@
 #include "console.h"
 #include "fs.h"
 #include "keyboard.h"
+#include "pipe.h"
 #include "proc.h"
 #include "string.h"
 #include "types.h"
@@ -10,7 +11,6 @@
 #define MAX_ARGS  16
 #define MAX_PATH  160
 #define SCRIPT_DEPTH_MAX 4
-#define PIPE_BUF_SIZE 4096
 
 typedef struct {
     int   argc;
@@ -244,6 +244,11 @@ static int dispatch(cmdline_t *cmd)
             kprintf("sh: %s: is a directory\n", cmd->argv[0]);
             return 126;
         }
+        /* running a program (ELF or script) needs its execute bit */
+        if (!fs_access(node, FS_PERM_X)) {
+            kprintf("sh: %s: Permission denied\n", cmd->argv[0]);
+            return 126;
+        }
 
         /* ELF executables run as standalone programs (ring 3,
          * int 0x81 syscalls); text files run as shell scripts.
@@ -292,6 +297,10 @@ static int exec_segment(cmdline_t *cmd)
             kprintf("sh: %s: Is a directory\n", cmd->input_file);
             return 1;
         }
+        if (!fs_access(node, FS_PERM_R)) {
+            kprintf("sh: %s: Permission denied\n", cmd->input_file);
+            return 1;
+        }
         console_input_set(node);
         input_target = node;
     }
@@ -316,6 +325,12 @@ static int exec_segment(cmdline_t *cmd)
 
         int node = fs_find_child(parent, name);
         if (node < 0) {
+            /* creating the target needs W|X on the parent directory */
+            if (!fs_access(parent, FS_PERM_W | FS_PERM_X)) {
+                kprintf("sh: %s: Permission denied\n", cmd->redir_file);
+                console_input_reset();
+                return 1;
+            }
             node = fs_create_file(parent, name);
             if (node < 0) {
                 kprintf("sh: cannot create '%s': filesystem full\n",
@@ -325,6 +340,11 @@ static int exec_segment(cmdline_t *cmd)
             }
         } else if (fs_type(node) != FS_TYPE_FILE) {
             kprintf("sh: %s: Is a directory\n", cmd->redir_file);
+            console_input_reset();
+            return 1;
+        } else if (!fs_access(node, FS_PERM_W)) {
+            /* overwriting/appending needs W on the existing file */
+            kprintf("sh: %s: Permission denied\n", cmd->redir_file);
             console_input_reset();
             return 1;
         }
@@ -379,56 +399,47 @@ void shell_exec(const char *line)
         return;
     }
 
-    /* Pipes: execute each segment, chaining output to input */
+    /* Pipes: allocate one in-kernel FIFO per '|' and run the stages, wiring
+     * each producer's stdout to the next consumer's stdin. No temp files. */
     char *segments[MAX_ARGS + 1];
     segments[0] = buf;
     for (int i = 0; i < pipe_count; i++)
         segments[i + 1] = pipe_positions[i];
 
-    /* Start pipe for the first segment */
-    console_pipe_start();
+    int pidx[MAX_ARGS];
+    int pipes_ok = 1;
+    for (int i = 0; i < pipe_count; i++) {
+        pidx[i] = pipe_create();
+        if (pidx[i] < 0) {
+            pipes_ok = 0;
+            break;
+        }
+    }
+
+    if (!pipes_ok) {
+        /* Out of pipe slots: run just the first segment. */
+        for (int i = 0; i < pipe_count; i++)
+            if (pidx[i] >= 0)
+                pipe_reset(pidx[i]);
+        cmdline_t cmd;
+        if (parse_line(buf, &cmd) >= 0 && cmd.argc > 0)
+            exec_segment(&cmd);
+        return;
+    }
 
     for (int i = 0; i <= pipe_count; i++) {
         cmdline_t cmd;
-        if (parse_line(segments[i], &cmd) < 0) {
-            console_pipe_end();
-            return;
-        }
-        if (cmd.argc == 0) {
-            console_pipe_end();
-            return;
-        }
-
-        /* For segments after the first: read from the pipe as input.
-         * The previous segment wrote to pipe_buf; slurp it and feed it
-         * to this segment via console_input_set (which reads from a file).
-         * We use a temp file to bridge pipe output to file input. */
-        if (i > 0) {
-            static char pipe_input[PIPE_BUF_SIZE];
-            int n = console_pipe_read_all(pipe_input, (int)sizeof(pipe_input));
-            pipe_input[n] = 0;
-
-            /* Write the pipe content to a temp file and use it as input */
-            int tmp_node = fs_create_file(cwd, ".pipe_tmp");
-            if (tmp_node >= 0) {
-                fs_write_file(tmp_node, pipe_input, n, 0);
-                console_input_set(tmp_node);
-                /* Execute the segment, then clean up */
-                exec_segment(&cmd);
-                console_input_reset();
-                fs_remove(tmp_node);
-                continue;
-            }
-            /* Fallback: if we can't create a temp file, just exec normally */
-        }
-
-        /* For the first segment (i == 0): the pipe is active for output,
-         * but input should still come from keyboard/files as normal.
-         * exec_segment will handle any < redirection in the command. */
+        if (parse_line(segments[i], &cmd) < 0 || cmd.argc == 0)
+            continue;
+        console_set_in_pipe(i > 0 ? pidx[i - 1] : -1);   /* stdin <- prev pipe */
+        console_set_out_pipe(i < pipe_count ? pidx[i] : -1); /* stdout -> next */
         exec_segment(&cmd);
     }
 
-    console_pipe_end();
+    console_set_out_pipe(-1);
+    console_set_in_pipe(-1);
+    for (int i = 0; i < pipe_count; i++)
+        pipe_reset(pidx[i]);
 }
 
 /* Command history: store the last 32 commands. */

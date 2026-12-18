@@ -15,4 +15,9 @@ const char *ubasename(const char *path);  /* pointer into path */
 /* stderr helper: "tool: arg: msg\n" (empty arg omits "arg: ") */
 void uerr(const char *tool, const char *arg, const char *msg);
 
+/* Map a negative syscall return (-errno) to a human message, e.g.
+ * "Permission denied". Used so tools report EPERM distinctly from
+ * ENOENT instead of hardcoding one string. */
+const char *uerrmsg(int rc);
+
 #endif /* ULIB_H */

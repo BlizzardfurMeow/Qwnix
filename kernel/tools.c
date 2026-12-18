@@ -47,6 +47,24 @@ int cmd_help(int argc, char **argv)
             kprintf("  %s\n", fs_name(fs_child(bin, i)));
     }
 
+    /* Usage notes for tools that need more than a one-line description. */
+    kprintf("\ncc -o OUTFILE SRC.c\n"
+            "  compiles SRC.c to a standalone ELF32 program (OUTFILE;\n"
+            "  default: SRC with the .c dropped). The result is mode 0755\n"
+            "  and runs by name or path. Supported C: int/char, functions\n"
+            "  with recursion, arrays, pointers, compound assignment, the\n"
+            "  ternary, if/while/for/do-while/break/continue/return, ++/--,\n"
+            "  string literals, and the sys_* syscall builtins (sys_write,\n"
+            "  sys_open, ...). No structs, typedefs, floats or #include.\n"
+            "  Example:  cc -o /tmp/hello /tmp/hello.c\n"
+            "            /tmp/hello\n");
+    kprintf("\nchmod MODE FILE...\n"
+            "  sets the owner/group/other rwx bits of each file (e.g.\n"
+            "  chmod 755 prog.sh, chmod 600 secret.txt). Allowed for the\n"
+            "  file's owner or root.\n"
+            "chown UID:GID FILE...\n"
+            "  changes a file's owner and group. Root only.\n");
+
     kprintf("\nPrograms stored in the filesystem can be run by path,\n"
             "e.g. /scripts/hello.sh  (or by bare name via /bin, /scripts).\n"
             "Redirection: > truncates a file, >> appends.\n"
@@ -70,6 +88,10 @@ int cmd_cd(int argc, char **argv)
     }
     if (fs_type(node) != FS_TYPE_DIR) {
         kprintf("cd: %s: Not a directory\n", path);
+        return 1;
+    }
+    if (!fs_access(node, FS_PERM_X)) {
+        kprintf("cd: %s: Permission denied\n", path);
         return 1;
     }
 
@@ -141,6 +163,31 @@ int cmd_users(int argc, char **argv)
     return 0;
 }
 
+/* Read one secret line from the active input source (keyboard or a
+ * '<' redirected file) without echoing. Backspace (0x08) edits; '\n'
+ * or '\r' ends the line. Returns the length, or -1 on EOF with nothing
+ * typed (so the caller can tell "empty password" from "no input"). */
+static int read_secret(char *buf, int maxlen)
+{
+    int len = 0;
+    for (;;) {
+        int c = console_getchar_raw_pub();
+        if (c < 0)
+            return (len > 0) ? len : -1;   /* EOF */
+        if (c == '\n' || c == '\r')
+            break;
+        if (c == 0x08) {
+            if (len > 0)
+                len--;
+            continue;
+        }
+        if (len < maxlen - 1)
+            buf[len++] = (char)c;
+    }
+    buf[len] = 0;
+    return len;
+}
+
 int cmd_su(int argc, char **argv)
 {
     if (argc < 2) {
@@ -152,6 +199,24 @@ int cmd_su(int argc, char **argv)
         kprintf("su: unknown user '%s'\n", argv[1]);
         return 1;
     }
+
+    /* Every switch - including to root - needs the password. Read it
+     * without echo, then verify against the stored hash before
+     * switching; a wrong password changes nothing. */
+    char pw[AUTH_PASS_MAX];
+    kprintf("Password: ");
+    int plen = read_secret(pw, (int)sizeof(pw));
+    if (plen < 0) {
+        kprintf("\nsu: no password given\n");
+        return 1;
+    }
+    kprintf("\n");
+
+    if (!auth_verify(argv[1], pw)) {
+        kprintf("su: incorrect password\n");
+        return 1;
+    }
+
     if (auth_switch(argv[1]) != 0) {
         kprintf("su: switch failed\n");
         return 1;
@@ -209,7 +274,7 @@ const cmd_t builtin_cmds[] = {
     { "whoami", cmd_whoami, "print the current user" },
     { "id",     cmd_id,     "print uid/gid of the current user" },
     { "users",  cmd_users,  "list accounts from /etc/passwd" },
-    { "su",     cmd_su,     "switch user (then cd to their home)" },
+    { "su",     cmd_su,     "switch user (asks for the password)" },
     { "clear",  cmd_clear,  "clear the screen" },
     { "reboot", cmd_reboot, "reboot the machine" },
     { "exit",   cmd_exit,   "halt the system" },

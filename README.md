@@ -5,8 +5,10 @@ A tiny unix-like operating system written in C for 32-bit x86, booted as a
 text console, PS/2 keyboard driver, a **real ext2 filesystem that survives
 reboots** — on USB sticks, IDE/SATA disks and QEMU images alike — a shell
 with unix-style tools, a full-screen text editor, **multiuser support**
-(`/etc/passwd`, `su`, per-file ownership), and **standalone ELF32 programs**
-running in ring 3 via an `int 0x80` syscall interface.
+(`/etc/passwd` with hashed passwords, `su`, owner/group/other mode bits),
+**standalone ELF32 programs** running in ring 3 via an `int 0x81` syscall
+interface, and a **tiny C compiler** (`cc`) that builds ELF32 programs
+inside the OS.
 
 ## Features
 
@@ -29,14 +31,19 @@ running in ring 3 via an `int 0x80` syscall interface.
   and a `PATH`-style program search
 - **Programs in the filesystem** — text files are executable as shell
   scripts; ELF32 executables run as standalone ring-3 programs with an
-  `int 0x80` syscall interface (exit/read/write/open/close/mkdir/unlink/
-  rename/opendir/readdir/stat/date/rmdir/fsstat)
-- **Multiuser** — `/etc/passwd`, `whoami`/`id`/`users`/`su`, per-file
-  ownership with root bypass
-- **Headless self-test** — `selftest.img` exercises the whole OS (39 tests,
-  including raw-disk persistence checks, hardware cursor regression,
-  Tab completion, ring-3 ELF programs, and multiuser ownership) and
-  prints PASS/FAIL over serial
+  `int 0x81` syscall interface (exit/read/write/open/close/mkdir/unlink/
+  rename/opendir/readdir/stat/date/rmdir/fsstat/chmod/chown)
+- **Tiny C compiler** — `cc -o OUT SRC` compiles C source to a standalone
+  ELF32 executable inside the OS (recursion, arrays, pointers, loops,
+  compound assignment, `sys_*` builtins)
+- **Headless self-test** — `selftest.img` exercises the whole OS (**64
+  tests**, including raw-disk persistence checks, hardware cursor
+  regression, Tab completion, ring-3 ELF programs, streaming pipes,
+  permission enforcement, double-indirect large files, and the C
+  compiler end-to-end) and prints PASS/FAIL over serial
+- **Multiuser** — `/etc/passwd` with hashed passwords, `whoami`/`id`/
+  `users`/`su` (password verified), owner/group/other rwx mode bits
+  enforced on every path operation, `chmod`/`chown` tools, root bypass
 
 ## Building
 
@@ -152,7 +159,7 @@ Built-ins (need kernel/shell state):
 | `whoami`         | print the current user                       |
 | `id`             | print uid/gid of the current user            |
 | `users`          | list accounts from /etc/passwd               |
-| `su NAME`        | switch user (then cd to their home)          |
+| `su NAME`        | switch user (asks for the password)          |
 | `clear`          | clear the screen                             |
 | `reboot`         | reboot the machine                           |
 | `exit`           | halt the system                              |
@@ -161,7 +168,7 @@ Standalone ELF32 programs (live in `/bin`, run by name or path):
 
 | Command          | Description                                  |
 |------------------|----------------------------------------------|
-| `ls [path]`      | list directory (column layout)               |
+| `ls [-l] [path]` | list directory (column layout, or `-l` long) |
 | `cat FILE...`    | print file contents                          |
 | `echo TEXT...`   | print text (supports `>` and `>>`)           |
 | `mkdir DIR...`   | create directories                           |
@@ -177,6 +184,30 @@ Standalone ELF32 programs (live in `/bin`, run by name or path):
 | `date`           | print date/time from the RTC clock           |
 | `df`             | report filesystem space used                 |
 | `uname`          | print system name                            |
+| `chmod MODE F...`| change permission bits (root or owner)       |
+| `chown UID:GID F`| change owner/group (root only)               |
+| `cc -o OUT SRC`  | compile C source to an ELF32 executable      |
+
+### Users and permissions
+
+The system is multiuser. `/etc/passwd` holds `name:uid:gid:home:passwordhash`
+lines (the password is an FNV-1a hash — a simplification, not real
+cryptography); the file is seeded mode `0600`, so only root can read it.
+Default accounts: `root`/`root` and `user`/`user`.
+
+Every file and directory carries owner/group/other `rwx` mode bits, and
+they are enforced on every operation against the current user:
+
+- **root** (uid 0) bypasses every check.
+- Others are bound by the mode bits: owner bits for the owner, group
+  bits for members of the group, other bits for everyone else.
+- Creating/removing entries in a directory needs `w|x` on it; running a
+  program or script needs its `x` bit; reading needs `r`; writing needs
+  `w`; traversing a directory needs `x`.
+- New files are owned by their creator (`0644`), new directories `0755`.
+- `chmod MODE FILE...` works for root or the file's owner; `chown
+  UID:GID FILE...` is root-only. `su` verifies the password before
+  switching — for every user, including root.
 
 ### Redirection, pipes, and quotes
 
@@ -235,9 +266,10 @@ skipped, like a real interpreter shebang. Try writing your own:
 
 The filesystem is a minimal **ext2** (rev 0, no journal): 1024-byte
 blocks, 128-byte inodes, 256 inodes, 7168 data blocks (7 MiB). Block and
-inode bitmaps mean deleted space is reclaimed. Each file can hold up to
-268 KiB (12 direct blocks + one single-indirect block); the shell limits
-names to 32 characters.
+inode bitmaps mean deleted space is reclaimed. Files use 12 direct
+blocks, a single-indirect block and a double-indirect block, so the
+practical per-file limit is the free space in the 7 MiB region; the
+shell limits names to 32 characters.
 
 The default tree (rebuilt by `format`, otherwise loaded from disk):
 
@@ -245,8 +277,9 @@ The default tree (rebuilt by `format`, otherwise loaded from disk):
 /            root
 /bin         ELF32 programs live here (searched by the shell):
              hello, probe, echo, cat, ls, wc, grep, head, tail,
-             mkdir, rmdir, touch, rm, cp, mv, uname, date, df
-/etc         motd, passwd (user accounts)
+             mkdir, rmdir, touch, rm, cp, mv, uname, date, df,
+             chmod, chown, cc
+/etc         motd, passwd (user accounts, mode 0600)
 /home        user/ (owned by the demo user, uid 1000)
 /tmp         scratch space
 /scripts     hello.sh (example program)
@@ -275,10 +308,12 @@ kernel/ata.c       ATA/IDE PIO disk driver (LBA28 reads/writes + flush)
 kernel/rtc.c       CMOS RTC clock (BCD decode, UIP wait)
 kernel/fs.c        ext2 filesystem: superblock, bitmaps, inode table,
                    directory ops, write-through with read-back verify,
-                   per-file ownership checks
-kernel/auth.c      /etc/passwd parsing, user switching (whoami/id/su)
-kernel/proc.c      ring-3 entry, TSS, ELF32 loader, int 0x80 dispatcher
-kernel/proc_asm.asm GDT/TSS setup, IDT, ring-3 iret, int 0x80 stub
+                   owner/group/other mode-bit enforcement, single +
+                   double-indirect block mapping
+kernel/auth.c      /etc/passwd parsing (hashed passwords), user
+                   switching (whoami/id/su), FNV-1a password hashing
+kernel/proc.c      ring-3 entry, TSS, ELF32 loader, int 0x81 dispatcher
+kernel/proc_asm.asm GDT/TSS setup, IDT, ring-3 iret, int 0x81 stub
 kernel/userblobs.asm  embedded ELF images of the /bin programs
 kernel/userspace.c blob table + seeding of /bin at format time
 kernel/editor.c    full-screen text editor
@@ -287,8 +322,11 @@ kernel/shell.c     parser, redirection, script execution, PATH search,
 kernel/tools.c     shell built-ins (cd/pwd/edit/format/identity/misc)
 user/              freestanding C sources of the /bin programs
                    (hello, probe, echo, cat, ls, wc, grep, head, tail,
-                   mkdir, rmdir, touch, rm, cp, mv, uname, date, df)
-user/qwnix.h       userspace syscall ABI (int 0x80 wrappers)
+                   mkdir, rmdir, touch, rm, cp, mv, uname, date, df,
+                   chmod, chown, cc)
+                   cc.c is the tiny C compiler (~2100 lines): lexer,
+                   recursive-descent parser, direct x86 codegen
+user/qwnix.h       userspace syscall ABI (int 0x81 wrappers)
 user/start.asm     program entry: argc/argv -> main -> SYS_EXIT
 user/linker.ld     links user programs at fixed base 0x100000
 ```
@@ -297,42 +335,85 @@ user/linker.ld     links user programs at fixed base 0x100000
 
 - Single-tasking: one shell, no processes/threads (ELF programs run
   one at a time, synchronously).
-- Multiuser is minimal: owner-only write checks, no mode-bit
-  enforcement, reads unrestricted, `su` without a password.
-- Max file size 268 KiB; no large-file or sparse-file support.
+- Passwords use a non-cryptographic FNV-1a hash; there is no password
+  change command and no group database beyond the single gid per user.
+- No sparse-file support; the per-file limit is the free space in the
+  7 MiB filesystem region.
 - Disk I/O is synchronous and polled: BIOS calls run one transfer at a
   time through a real-mode trampoline, and the ATA driver is PIO-only
   (no IRQs, no DMA).
 - The ext2 implementation is minimal: no journaling, no extended
   attributes, and directory lookups scan linearly.
-- Pipe chaining (`|`) uses a temp file to bridge output to input; not a
-  true streaming pipe.
+- Pipes are in-kernel fixed-size FIFOs (no flow-control backpressure
+  beyond the buffer filling up); the buffer size, not the disk, bounds
+  how much a producer can write before the consumer reads.
+- The C compiler (`cc`) covers a useful subset of C: `int`/`char` types,
+  functions with parameters and recursion, arrays, pointers (including
+  `char *` string walks), arithmetic/relational/logical operators,
+  compound assignment, `if`/`while`/`for`/`do-while`/`break`/`continue`/
+  `return`, the ternary, `++`/`--`, string literals, and the `sys_*`
+  syscall builtins. No `struct`/`union`, no `unsigned`/`long`, no global
+  initializers beyond zero, and no function pointers. Compiled programs
+  link at a fixed base (0x100000) and use the same `int 0x81` ABI as
+  hand-written ELF programs.
 
 ## Qwnix 0.3: Phase 2 status
 
 The **int 0x81 syscall interface**, the **ELF32 loader**, **multiuser
-support**, and **standalone /bin tools** are implemented and verified:
+support**, **standalone /bin tools**, and the **tiny C compiler** are
+implemented and verified:
 
 - **Ring-3 execution** (`kernel/proc.c`, `kernel/proc_asm.asm`): ring-3
   segments in the GDT, a TSS for kernel-stack switching, an ELF32
   executable loader that places segments at their link-time addresses
   (fixed base 0x100000, `user/linker.ld`), and a syscall dispatcher
   covering exit/read/write/open/close/mkdir/unlink/rename/opendir/
-  readdir/stat/date/rmdir/fsstat. User programs are freestanding C
+  readdir/stat/date/rmdir/fsstat/chmod/chown. User programs are freestanding C
   (`user/*.c`) compiled with the same toolchain, entered via
   `user/start.asm` with argc/argv on the stack.
-- **Multiuser** (`kernel/auth.c`, ownership checks in `kernel/fs.c`):
-  `/etc/passwd` (seeded with `root` and `user`), `whoami`/`id`/`users`/
-  `su` built-ins, and per-file ownership. Root bypasses checks; other
-  users may only write inside directories/files they own. Reads are
-  unrestricted and mode bits are not enforced (owner-only model).
-- **Tools as standalone ELF programs**: `ls`, `cat`, `echo`, `wc`,
-  `grep`, `head`, `tail`, `mkdir`, `rmdir`, `touch`, `rm`, `cp`, `mv`,
-  `uname`, `date`, `df` live in `user/`, are compiled to static ELF32
-  executables, embedded into the kernel by `kernel/userblobs.asm`, and
-  seeded into `/bin` at format time. Only shell-state commands (cd,
-  pwd, edit, format, the identity commands, clear/reboot/exit) remain
-  built-ins.
+- **Multiuser + permissions** (`kernel/auth.c`, mode-bit checks in
+  `kernel/fs.c`): `/etc/passwd` with hashed passwords (seeded with
+  `root`/`root` and `user`/`user`, file mode `0600`), `whoami`/`id`/
+  `users`/`su` built-ins (`su` verifies the password before switching),
+  and owner/group/other `rwx` enforcement on every path operation:
+  directory `w|x` to create/remove entries, `x` to run programs and
+  scripts, `r` to read, `w` to write, `x` to traverse. Root bypasses
+  everything; `chmod` (root or owner) and `chown` (root only) are
+  exposed as syscalls 18/19 and `/bin` tools.
+- **Tools as standalone ELF programs**: `ls` (with `-l`), `cat`, `echo`,
+  `wc`, `grep`, `head`, `tail`, `mkdir`, `rmdir`, `touch`, `rm`, `cp`,
+  `mv`, `uname`, `date`, `df`, `chmod`, `chown` live in `user/`, are
+  compiled to static ELF32 executables, embedded into the kernel by
+  `kernel/userblobs.asm`, and seeded into `/bin` at format time (mode
+  `0755`). Only shell-state commands (cd, pwd, edit, format, the
+  identity commands, clear/reboot/exit) remain built-ins.
+- **Streaming pipes** (`kernel/pipe.c`): `cmd1 | cmd2 | ...` runs each
+  stage through an in-kernel FIFO — no temp files. Each stage's stdout
+  feeds the next stage's stdin, and `<`/`>` redirection still applies
+  per segment.
+- **Large files** (`kernel/fs.c`): ext2 block mapping gained double-
+  indirect blocks (12 direct + 256 single-indirect + 256x256
+  double-indirect), so a file's limit is the free space in the 7 MiB
+  region rather than the old 268 KiB cap. The self-test writes a
+  300 KiB file, reads its tail back, and removes it.
+- **Tiny C compiler** (`user/cc.c`): `cc -o OUT SRC` compiles C source to
+  a standalone ELF32 executable inside the OS. The implementation is a
+  precedence-climbing parser (no AST) with direct x86 codegen
+  (no intermediate representation) that emits a complete ELF32 image and
+  writes it to the filesystem. It supports `int`/`char` types, function
+  definitions with recursion and parameters, local arrays and pointers
+  (`char *` string walks included), arithmetic/relational/logical
+  operators, compound assignment (`+=` etc.), the ternary, `++`/`--`,
+  `if`/`while`/`for`/`do-while`/`break`/`continue`/`return`, string
+  literals, and all 15 `sys_*` syscall builtins (`sys_exit`/`sys_read`/
+  `sys_write`/`sys_open`/`sys_close`/`sys_mkdir`/`sys_unlink`/
+  `sys_rename`/`sys_opendir`/`sys_readdir`/`sys_stat`/`sys_date`/
+  `sys_rmdir`/`sys_fsstat`/`sys_chmod`/`sys_chown`). The self-test
+  compiles a program exercising recursion,
+  arrays, pointers, compound assignment, `break`/`continue`, `do-while`
+  and pointer walks, runs it in ring 3, and verifies the exact output
+  (`abcde\n172\n42\n`); a second test confirms `cc` rejects a syntax
+  error and leaves no output file.
 
 **Resolved — IDT loading and the disk path.** Loading the IDT (needed for
 the `int 0x81` gate used by ring-3 programs) no longer conflicts with disk
@@ -343,8 +424,16 @@ verified end-to-end.
 
 ### Verification
 
-The selftest passes **40/40**, covering ELF ring-3 execution, the syscall
-round-trip, multiuser `su`/ownership, write-through persistence, and every
-/bin tool. The serial-trace machinery used during bring-up (`trace_printf`,
-COM1 markers, `STUB_TRACE`) has been removed, so the build is warning-free
-and console output is clean.
+The selftest passes **64/64**, covering ELF ring-3 execution, the syscall
+round-trip, streaming pipes, password-verified `su`, owner/group/other
+permission enforcement (including exec-bit checks and read/write/
+traversal denials), double-indirect large files (a 300 KiB file written,
+read back past the old 268 KiB cap, and removed with space reclaimed),
+write-through persistence, every /bin tool, and the tiny C compiler —
+`cc` compiles a non-trivial test program (recursion, arrays, pointers,
+compound assignment, `break`/`continue`, `do-while`, pointer walks) into
+an ELF32 executable, runs it in ring 3, and checks the exact output; a
+second test confirms `cc` rejects a syntax error without producing an
+output file. The serial-trace machinery used during bring-up
+(`trace_printf`, COM1 markers, `STUB_TRACE`) has been removed, so the
+build is warning-free and console output is clean.

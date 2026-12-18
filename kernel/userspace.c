@@ -20,6 +20,9 @@ extern uint8_t blob_mv_start[],    blob_mv_end[];
 extern uint8_t blob_uname_start[], blob_uname_end[];
 extern uint8_t blob_date_start[],  blob_date_end[];
 extern uint8_t blob_df_start[],    blob_df_end[];
+extern uint8_t blob_chmod_start[], blob_chmod_end[];
+extern uint8_t blob_chown_start[], blob_chown_end[];
+extern uint8_t blob_cc_start[],    blob_cc_end[];
 
 static struct user_blob blobs[] = {
     { "hello", blob_hello_start, blob_hello_end },
@@ -40,6 +43,9 @@ static struct user_blob blobs[] = {
     { "uname", blob_uname_start, blob_uname_end },
     { "date",  blob_date_start,  blob_date_end },
     { "df",    blob_df_start,    blob_df_end },
+    { "chmod", blob_chmod_start, blob_chmod_end },
+    { "chown", blob_chown_start, blob_chown_end },
+    { "cc",    blob_cc_start,    blob_cc_end },
 };
 
 #define N_BLOBS ((int)(sizeof(blobs) / sizeof(blobs[0])))
@@ -64,8 +70,11 @@ void user_seed_bin(int dir)
 {
     for (int i = 0; i < N_BLOBS; i++) {
         int f = fs_create_file(dir, blobs[i].name);
-        if (f > 0)
+        if (f > 0) {
             fs_write_file(f, (const char *)blobs[i].start,
                           (int)user_blob_size(i), 0);
+            /* /bin programs are executable by everyone (0755) */
+            fs_set_mode(f, 0755);
+        }
     }
 }

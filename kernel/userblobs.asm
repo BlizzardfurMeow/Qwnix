@@ -43,6 +43,12 @@ global blob_date_start
 global blob_date_end
 global blob_df_start
 global blob_df_end
+global blob_chmod_start
+global blob_chmod_end
+global blob_chown_start
+global blob_chown_end
+global blob_cc_start
+global blob_cc_end
 
 blob_hello_start:
     incbin "build/hello.elf"
@@ -115,3 +121,15 @@ blob_date_end:
 blob_df_start:
     incbin "build/df.elf"
 blob_df_end:
+
+blob_chmod_start:
+    incbin "build/chmod.elf"
+blob_chmod_end:
+
+blob_chown_start:
+    incbin "build/chown.elf"
+blob_chown_end:
+
+blob_cc_start:
+    incbin "build/cc.elf"
+blob_cc_end:

@@ -1,0 +1,17 @@
+[info] i686-elf-gcc is not usable; trying zig cc
+[info] compiler: zig cc
+[USER] user programs
+[NASM] boot\boot1.asm boot\boot2.asm kernel\entry.asm
+[CC] kernel sources
+[LD] kernel
+[LD] selftest kernel
+[CHK] kernel fits below 0xA0000 (QEMU ISA hole)
+[ok] below 0xA0000: build\symbols.txt: stack_top=0x70f44 __bss_end=0x70f48
+[IMG] qwnix.img
+wrote qwnix.img (8 MiB): boot1=512B boot2=1536B kernel=223524B
+[IMG] selftest.img
+wrote selftest.img (8 MiB): boot1=512B boot2=1536B kernel=231716B
+
+Build OK:
+  qwnix.img  - run: qemu-system-i386 -hda qwnix.img
+  selftest.img  - run: qemu-system-i386 -display none -serial stdio -hda selftest.img

@@ -1,11 +1,14 @@
 /* ls - list directory contents.
  *
- * Matches the builtin's layout: column-major grid, colw = maxlen + 2,
+ * Default layout matches the builtin: column-major grid, colw = maxlen + 2,
  * 80-column terminal width, directories get a trailing "/", files print
  * their basename, empty dirs print "(empty)".
  *
+ *   ls -l [PATH]   long format: -rwxr-xr-x  uid  gid  name
+ *
  * sys_readdir returns [type byte][name][NUL], so the directory flag is
- * known without any extra stat() per child. */
+ * known without any extra stat() per child; -l additionally stats each
+ * child for its mode/uid/gid. */
 #include "qwnix.h"
 #include "ulib.h"
 
@@ -15,13 +18,41 @@
 static char names[MAX_CHILDREN][NAME_MAX_LOCAL];
 static int  isdir[MAX_CHILDREN];
 
+/* out = dir + "/" + name */
+static void join_path(char *out, const char *dir, const char *name)
+{
+    ucopy(out, dir, ulen(dir));
+    out[ulen(dir)] = '/';
+    ucopy(out + ulen(dir) + 1, name, ulen(name));
+    out[ulen(dir) + 1 + ulen(name)] = 0;
+}
+
+/* out = "rwxrwxrwx" from the 9 permission bits */
+static void mode_str(unsigned mode, char *out)
+{
+    static const char bits[] = "rwxrwxrwx";
+    int k = 0;
+    for (int b = 8; b >= 0; b--)
+        out[k++] = (mode & (1u << b)) ? bits[b] : '-';
+    out[k] = 0;
+}
+
 int main(int argc, char **argv)
 {
-    const char *path = (argc > 1) ? argv[1] : ".";
+    int long_fmt = 0;
+    const char *path = ".";
+
+    if (argc > 1 && ucmp(argv[1], "-l") == 0) {
+        long_fmt = 1;
+        path = (argc > 2) ? argv[2] : ".";
+    } else if (argc > 1) {
+        path = argv[1];
+    }
 
     stat_t st;
-    if (sys_stat(path, &st) != 0) {
-        uerr("ls", path, "No such file or directory");
+    int r = sys_stat(path, &st);
+    if (r != 0) {
+        uerr("ls", path, uerrmsg(r));
         return 1;
     }
 
@@ -33,7 +64,7 @@ int main(int argc, char **argv)
 
     int fd = sys_opendir(path);
     if (fd < 0) {
-        uerr("ls", path, "Cannot open directory");
+        uerr("ls", path, uerrmsg(fd));
         return 1;
     }
 
@@ -56,6 +87,35 @@ int main(int argc, char **argv)
         return 0;
     }
 
+    if (long_fmt) {
+        char full[128], ms[10], num[12];
+        for (int i = 0; i < count; i++) {
+            join_path(full, path, names[i]);
+            unsigned mode = 0;
+            int uid = 0, gid = 0;
+            stat_t st2;
+            if (sys_stat(full, &st2) == 0) {
+                mode = st2.mode;
+                uid = (int)st2.uid;
+                gid = (int)st2.gid;
+            }
+            mode_str(mode, ms);
+            if (isdir[i])
+                ms[0] = 'd';
+            sys_write(1, ms, 9);
+            sys_write(1, " ", 1);
+            sys_write(1, uitoa(uid, num), ulen(num));
+            sys_write(1, "  ", 2);
+            sys_write(1, uitoa(gid, num), ulen(num));
+            sys_write(1, "  ", 2);
+            sys_write(1, names[i], ulen(names[i]));
+            if (isdir[i])
+                sys_write(1, "/", 1);
+            sys_write(1, "\n", 1);
+        }
+        return 0;
+    }
+
     /* Column layout, like the builtin. */
     int maxlen = 0;
     for (int i = 0; i < count; i++) {
@@ -70,9 +130,9 @@ int main(int argc, char **argv)
         cols = 1;
     int rows = (count + cols - 1) / cols;
 
-    for (int r = 0; r < rows; r++) {
+    for (int r2 = 0; r2 < rows; r2++) {
         for (int c = 0; c < cols; c++) {
-            int idx = c * rows + r;
+            int idx = c * rows + r2;
             if (idx >= count)
                 continue;
             sys_write(1, names[idx], ulen(names[idx]));

@@ -45,7 +45,7 @@ int main(int argc, char **argv)
 
     int fd = sys_open(argv[idx], O_RDONLY);
     if (fd < 0) {
-        uerr("head", argv[idx], "No such file or directory");
+        uerr("head", argv[idx], uerrmsg(fd));
         return 1;
     }
 

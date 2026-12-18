@@ -125,6 +125,19 @@ void selftest(void)
     expect(node > 0 && file_text(node, buf, sizeof(buf)) == 6 &&
            strcmp(buf, "l2\nl3\n") == 0, "tail -n");
 
+    /* --- pipes: in-kernel FIFOs replace the old temp-file bridge. The
+     * producer fills the pipe, the consumer (cat reading stdin) drains it. */
+
+    shell_exec("echo hello | cat > /tmp/pout.txt");
+    node = fs_resolve("/tmp/pout.txt", 0);
+    expect(node > 0 && file_text(node, buf, sizeof(buf)) == 6 &&
+           strcmp(buf, "hello\n") == 0, "pipe: 2-stage");
+
+    shell_exec("echo abc | cat | cat > /tmp/pout2.txt");
+    node = fs_resolve("/tmp/pout2.txt", 0);
+    expect(node > 0 && file_text(node, buf, sizeof(buf)) == 4 &&
+           strcmp(buf, "abc\n") == 0, "pipe: 3-stage chain");
+
     /* --- ls: directory listing via redirection. Regression guard:
      * the child walk used to be 1-based, so the FIRST entry of every
      * listing came back as "?" while the rest were fine. --- */
@@ -155,38 +168,260 @@ void selftest(void)
     expect(fs_type(fs_resolve("/tmp/probedir", 0)) == FS_TYPE_DIR,
            "ELF program: mkdir syscall");
 
-    /* --- multiuser: /etc/passwd, identity, ownership enforcement.
-     * Root may write anywhere; the demo user (uid 1000) only inside
-     * their own home (/home/user, owned by them from format). --- */
+    /* --- multiuser + permissions: mode-bit enforcement, password su,
+     * chmod/chown. The password files are created as ROOT before the
+     * switch to the user (the user cannot write /tmp), and su reads the
+     * password from them via '<' redirection. --- */
 
     expect(fs_resolve("/etc/passwd", 0) > 0, "multiuser: passwd seeded");
     expect(auth_user_count() >= 2, "multiuser: users loaded");
+
+    /* seeded modes: passwd root-only (0600), /bin programs 0755 */
+    node = fs_resolve("/etc/passwd", 0);
+    expect(fs_mode(node) == 0600, "perm: passwd is 0600");
+    node = fs_resolve("/bin/uname", 0);
+    expect(fs_mode(node) == 0755, "perm: /bin programs are 0755");
 
     shell_exec("whoami > /tmp/who.txt");
     node = fs_resolve("/tmp/who.txt", 0);
     expect(node > 0 && file_text(node, buf, sizeof(buf)) == 5 &&
            strcmp(buf, "root\n") == 0, "multiuser: whoami root");
 
-    shell_exec("su user");
+    /* root prepares password files and a secret file (0600) */
+    shell_exec("echo wrong > /tmp/pwbad.txt");
+    shell_exec("echo user > /tmp/pw.txt");
+    shell_exec("echo root > /tmp/pwr.txt");
+    shell_exec("echo topsecret > /tmp/secret.txt");
+    shell_exec("chmod 600 /tmp/secret.txt");
+    node = fs_resolve("/tmp/secret.txt", 0);
+    expect(node > 0 && fs_mode(node) == 0600, "perm: chmod by root");
+
+    /* wrong password is rejected: the uid stays 0 */
+    shell_exec("su user < /tmp/pwbad.txt");
+    expect(auth_current_uid() == 0,
+           "perm: su with wrong password rejected");
+
+    /* correct password: switch + cd to home */
+    shell_exec("su user < /tmp/pw.txt");
     expect(auth_current_uid() == 1000, "multiuser: su switches uid");
     expect(shell_get_cwd() == fs_resolve("/home/user", 0),
            "multiuser: su cds to home");
 
+    /* as user: /bin programs run (0755), own home is writable */
+    shell_exec("uname > /home/user/u2.txt");
+    node = fs_resolve("/home/user/u2.txt", 0);
+    expect(node > 0 && file_text(node, buf, sizeof(buf)) == 15 &&
+           strcmp(buf, "Qwnix 0.3 i686\n") == 0,
+           "perm: user runs /bin and writes own home");
+
+    /* user cannot write into /tmp (root-owned, 0755) */
     shell_exec("echo nope > /tmp/nope.txt");
     expect(fs_resolve("/tmp/nope.txt", 0) < 0,
-           "multiuser: write denied in root-owned dir");
+           "perm: write denied in root-owned dir");
 
+    /* user can write their own home; files are owned by their creator */
     shell_exec("echo mine > /home/user/mine.txt");
     node = fs_resolve("/home/user/mine.txt", 0);
     expect(node > 0 && fs_uid(node) == 1000,
            "multiuser: file owned by its creator");
 
-    shell_exec("su root");
+    /* the owner may chmod their own files */
+    shell_exec("chmod 600 /home/user/mine.txt");
+    node = fs_resolve("/home/user/mine.txt", 0);
+    expect(node > 0 && fs_mode(node) == 0600, "perm: owner can chmod");
+
+    /* user cannot read root's 0600 secret - cp opens src first, so
+     * nothing is created at the destination either */
+    shell_exec("cp /tmp/secret.txt /home/user/stolen.txt");
+    expect(fs_resolve("/home/user/stolen.txt", 0) < 0,
+           "perm: read denied (no leak via cp)");
+
+    /* chown is root-only: the user's attempt changes nothing */
+    shell_exec("chown 0:0 /home/user/mine.txt");
+    node = fs_resolve("/home/user/mine.txt", 0);
+    expect(node > 0 && fs_uid(node) == 1000, "perm: chown is root-only");
+
+    /* exec bit: a script without x cannot run, even for its owner */
+    shell_exec("echo \"echo ran > /home/user/ranno.txt\" > /home/user/noexec.sh");
+    shell_exec("/home/user/noexec.sh");
+    expect(fs_resolve("/home/user/ranno.txt", 0) < 0,
+           "perm: exec denied without x bit");
+    shell_exec("chmod 755 /home/user/noexec.sh");
+    shell_exec("/home/user/noexec.sh");
+    node = fs_resolve("/home/user/ranno.txt", 0);
+    expect(node > 0 && file_text(node, buf, sizeof(buf)) == 4 &&
+           strcmp(buf, "ran\n") == 0, "perm: runs after chmod 755");
+
+    /* back to root (password file created as root, readable by root) */
+    shell_exec("su root < /tmp/pwr.txt");
     expect(auth_current_uid() == 0, "multiuser: su back to root");
+
+    /* root can chown anyone's files, and overrides ownership for rm */
+    shell_exec("chown 1000:1000 /tmp/secret.txt");
+    node = fs_resolve("/tmp/secret.txt", 0);
+    expect(node > 0 && fs_uid(node) == 1000, "perm: root can chown");
     shell_exec("rm /home/user/mine.txt");
     expect(fs_resolve("/home/user/mine.txt", 0) < 0,
            "multiuser: root overrides ownership");
     shell_exec("cd /");
+
+    /* --- storage: double-indirect blocks let files grow past the
+     * 268 KiB single-indirect cap. 300 KiB > 268 KiB, so blocks past
+     * the single-indirect range must allocate via block[13]. --- */
+    {
+        static char chunk[1024];
+        for (int i = 0; i < (int)sizeof(chunk); i++)
+            chunk[i] = (char)('A' + (i % 26));
+        int big = fs_create_file(fs_resolve("/tmp", 0), "big.txt");
+        expect(big > 0, "storage: big file created");
+        int ok = 1;
+        for (int i = 0; i < 300; i++)
+            if (fs_write_file(big, chunk, 1024, 1) < 0) { ok = 0; break; }
+        expect(ok && fs_size(big) == 300 * 1024,
+               "storage: 300 KiB file (double-indirect)");
+        int n = fs_read_at(big, 300 * 1024 - 4, buf, 4);
+        expect(n == 4 && memcmp(buf, chunk + 1020, 4) == 0,
+               "storage: read back past 268 KiB");
+        shell_exec("rm /tmp/big.txt");
+        expect(fs_resolve("/tmp/big.txt", 0) < 0,
+               "storage: big file removed");
+    }
+
+    /* --- tiny C compiler: cc (in /bin) compiles a test program, and the
+     * compiled program runs under the ELF loader. The test exercises
+     * recursion, arrays, pointer assignment/dereference/address-of,
+     * compound assignment, the ternary, break/continue, do-while,
+     * char-pointer walks and the syscall builtins, writing
+     * "abcde\n172\n42\n" to /tmp/cc_res.txt:
+     *   sum fib(0..10)                  143
+     *   *q > arr[1]  -> s += 5          148
+     *   (s > 100) ? 1 : 0               149
+     *   break/continue loop, c = 5      154
+     *   *r = 9 via &arr[2]              163
+     *   do-while counter d = 4          167
+     *   walk msg (5 chars)              172
+     *   global gcount = 41, gcount++    42 --- */
+    {
+        static const char ctsrc[] =
+            "int fib(int n) {\n"
+            "    if (n < 2) return n;\n"
+            "    return fib(n - 1) + fib(n - 2);\n"
+            "}\n"
+            "\n"
+            "int emitnum(int fd, int v) {\n"
+            "    if (v > 9) emitnum(fd, v / 10);\n"
+            "    char c = '0' + v % 10;\n"
+            "    sys_write(fd, &c, 1);\n"
+            "    return 0;\n"
+            "}\n"
+            "\n"
+            "int gcount;\n"
+            "\n"
+            "int main() {\n"
+            "    int s;\n"
+            "    int i;\n"
+            "    int k;\n"
+            "    int j;\n"
+            "    int c;\n"
+            "    int d;\n"
+            "    int n;\n"
+            "    int m;\n"
+            "    int fd;\n"
+            "    int arr[4];\n"
+            "    int *q;\n"
+            "    int *r;\n"
+            "    char msg[16];\n"
+            "    char *p;\n"
+            "\n"
+            "    s = 0;\n"
+            "    i = 0;\n"
+            "    while (i < 11) {\n"
+            "        s += fib(i);\n"
+            "        i = i + 1;\n"
+            "    }\n"
+            "\n"
+            "    for (k = 0; k < 5; k++)\n"
+            "        msg[k] = 'a' + k;\n"
+            "    msg[5] = 0;\n"
+            "\n"
+            "    arr[0] = 7;\n"
+            "    arr[1] = 2;\n"
+            "    q = arr;\n"
+            "    if (*q > arr[1])\n"
+            "        s += 5;\n"
+            "\n"
+            "    m = (s > 100) ? 1 : 0;\n"
+            "    s += m;\n"
+            "\n"
+            "    c = 0;\n"
+            "    for (j = 0; j < 8; j++) {\n"
+            "        if (j == 2) continue;\n"
+            "        if (j == 6) break;\n"
+            "        c += 1;\n"
+            "    }\n"
+            "    s += c;\n"
+            "\n"
+            "    r = &arr[2];\n"
+            "    *r = 9;\n"
+            "    s += *r;\n"
+            "\n"
+            "    d = 0;\n"
+            "    do {\n"
+            "        d += 1;\n"
+            "    } while (d < 4);\n"
+            "    s += d;\n"
+            "\n"
+            "    p = msg;\n"
+            "    n = 0;\n"
+            "    while (*p != 0) {\n"
+            "        n += 1;\n"
+            "        p++;\n"
+            "    }\n"
+            "    s += n;\n"
+            "\n"
+            "    gcount = 41;\n"
+            "    gcount++;\n"
+            "\n"
+            "    fd = sys_open(\"/tmp/cc_res.txt\", 1 | 0x400);\n"
+            "    sys_write(fd, msg, 5);\n"
+            "    sys_write(fd, \"\\n\", 1);\n"
+            "    emitnum(fd, s);\n"
+            "    sys_write(fd, \"\\n\", 1);\n"
+            "    emitnum(fd, gcount);\n"
+            "    sys_write(fd, \"\\n\", 1);\n"
+            "    sys_close(fd);\n"
+            "    return 0;\n"
+            "}\n";
+        shell_exec("rm /tmp/cc_t.c");
+        shell_exec("rm /tmp/cc_res.txt");
+        int cf = fs_create_file(fs_resolve("/tmp", 0), "cc_t.c");
+        expect(cf > 0, "cc: test source created");
+        expect(fs_write_file(cf, ctsrc, (int)sizeof(ctsrc) - 1, 0) >= 0 &&
+               fs_size(cf) == (int)sizeof(ctsrc) - 1,
+               "cc: test source written");
+        shell_exec("cc -o /tmp/cc_t /tmp/cc_t.c");
+        node = fs_resolve("/tmp/cc_t", 0);
+        expect(node > 0 && fs_type(node) == FS_TYPE_FILE,
+               "cc: compiles the test program");
+        shell_exec("/tmp/cc_t");
+        node = fs_resolve("/tmp/cc_res.txt", 0);
+        expect(node > 0 && fs_size(node) == 13, "cc: compiled program runs");
+        expect(node > 0 && file_text(node, buf, sizeof(buf)) == 13 &&
+               strcmp(buf, "abcde\n172\n42\n") == 0,
+               "cc: program output correct");
+    }
+
+    /* --- cc must reject a syntax error and leave no output file --- */
+    {
+        static const char badsrc[] = "int main() { int x = ; return 0; }\n";
+        shell_exec("rm /tmp/bad.c");
+        shell_exec("rm /tmp/bad_t");
+        int bf = fs_create_file(fs_resolve("/tmp", 0), "bad.c");
+        expect(bf > 0, "cc: bad source created");
+        fs_write_file(bf, badsrc, (int)sizeof(badsrc) - 1, 0);
+        shell_exec("cc -o /tmp/bad_t /tmp/bad.c");
+        expect(fs_resolve("/tmp/bad_t", 0) < 0, "cc: syntax error, no output");
+    }
 
     /* --- blinking cursor regression: the VGA hardware cursor used to
      * only move on console_clear()/console_cursor(), so it stayed

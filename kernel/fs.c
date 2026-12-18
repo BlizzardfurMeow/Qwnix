@@ -147,6 +147,7 @@ static int fs_ready;
  * never cross a 64 KiB boundary. */
 static uint8_t blkbuf[FS_BLOCK_SIZE] __attribute__((aligned(1024)));
 static uint8_t indir_buf[FS_BLOCK_SIZE] __attribute__((aligned(1024)));
+static uint8_t indir2_buf[FS_BLOCK_SIZE] __attribute__((aligned(1024)));
 static uint8_t scratch[FS_BLOCK_SIZE] __attribute__((aligned(1024)));
 
 static int ext2_wr_inode(int ino, const ext2_inode_t *di);
@@ -310,7 +311,12 @@ static int ext2_zero_inode(int ino)
     return ext2_wr_inode(ino, &z);
 }
 
-/* ---- block mapping: 12 direct + single indirect ---- */
+/* ---- block mapping: 12 direct + single indirect + double indirect ----
+ *
+ * lbn 0..11      -> direct (inode block[0..11])
+ * lbn 12..267    -> single indirect (block[12] -> 256 data pointers)
+ * lbn 268..      -> double indirect (block[13] -> 256 single-indirect
+ *                   blocks, each covering 256 data pointers) */
 
 static int ext2_map(int ino, uint32_t lbn, int alloc, uint32_t *out)
 {
@@ -340,8 +346,75 @@ static int ext2_map(int ino, uint32_t lbn, int alloc, uint32_t *out)
     }
 
     lbn -= 12;
-    if (lbn >= 256)
-        return -1;                    /* beyond single-indirect range */
+    if (lbn >= 256) {
+        /* double indirect: lbn2 indexes the 256x256 data region */
+        uint32_t lbn2 = lbn - 256;
+        if (lbn2 >= 256u * 256u)
+            return -1;                    /* beyond double-indirect range */
+        uint32_t i1 = lbn2 / 256;         /* which single-indirect block */
+        uint32_t i2 = lbn2 % 256;         /* which slot inside it */
+
+        uint32_t dind = di.block[13];
+        if (dind >= FS_TOTAL_BLOCKS) {    /* corrupt pointer: re-allocate */
+            dind = 0;
+            di.block[13] = 0;
+        }
+        if (!dind) {
+            if (!alloc) {
+                *out = 0;
+                return 0;
+            }
+            dind = (uint32_t)ext2_alloc_block();
+            if (dind <= 0)
+                return -1;
+            di.block[13] = dind;
+            di.blocks += FS_BLOCK_SIZE / 512;
+            if (ext2_wr_inode(ino, &di))
+                return -1;
+            memset(scratch, 0, FS_BLOCK_SIZE);
+            if (ext2_wr(dind, scratch))
+                return -1;
+        }
+        if (ext2_rd(dind, indir_buf))
+            return -1;
+        uint32_t s;
+        memcpy(&s, indir_buf + i1 * 4, 4);
+        if (s >= FS_TOTAL_BLOCKS)         /* corrupt pointer */
+            s = 0;
+        if (!s) {
+            if (!alloc) {
+                *out = 0;
+                return 0;
+            }
+            s = (uint32_t)ext2_alloc_block();
+            if (s <= 0)
+                return -1;
+            memcpy(indir_buf + i1 * 4, &s, 4);
+            if (ext2_wr(dind, indir_buf))
+                return -1;
+            memset(scratch, 0, FS_BLOCK_SIZE);
+            if (ext2_wr(s, scratch))      /* fresh single-indirect block */
+                return -1;
+        }
+        if (ext2_rd(s, indir2_buf))
+            return -1;
+        uint32_t p;
+        memcpy(&p, indir2_buf + i2 * 4, 4);
+        if (p >= FS_TOTAL_BLOCKS)
+            p = 0;
+        if (!p && alloc) {
+            p = (uint32_t)ext2_alloc_block();
+            if (p <= 0)
+                return -1;
+            memcpy(indir2_buf + i2 * 4, &p, 4);
+            if (ext2_wr(s, indir2_buf))
+                return -1;
+        }
+        *out = p;
+        return 0;
+    }
+
+    /* single indirect */
     uint32_t ind = di.block[12];
     if (ind >= FS_TOTAL_BLOCKS) {      /* corrupt pointer: re-allocate */
         ind = 0;
@@ -387,6 +460,15 @@ static void ext2_free_data(int ino, uint32_t size)
         return;
     uint32_t total = (size + FS_BLOCK_SIZE - 1) / FS_BLOCK_SIZE;
 
+    /* direct blocks */
+    for (uint32_t lbn = 0; lbn < total && lbn < 12; lbn++) {
+        if (di.block[lbn]) {
+            ext2_free_block(di.block[lbn]);
+            di.block[lbn] = 0;
+        }
+    }
+
+    /* single-indirect */
     if (total > 12 && di.block[12]) {
         uint32_t ind = di.block[12];
         if (ext2_rd(ind, indir_buf) == 0) {
@@ -400,12 +482,37 @@ static void ext2_free_data(int ino, uint32_t size)
         ext2_free_block(ind);
         di.block[12] = 0;
     }
-    for (uint32_t lbn = 0; lbn < total && lbn < 12; lbn++) {
-        if (di.block[lbn]) {
-            ext2_free_block(di.block[lbn]);
-            di.block[lbn] = 0;
+
+    /* double-indirect */
+    if (total > 268 && di.block[13]) {
+        uint32_t dind = di.block[13];
+        if (ext2_rd(dind, indir_buf) == 0) {
+            for (uint32_t i1 = 0; i1 < 256; i1++) {
+                uint32_t base = 268u + i1 * 256u;   /* first lbn of this subblock */
+                if (base >= total)
+                    break;
+                uint32_t s;
+                memcpy(&s, indir_buf + i1 * 4, 4);
+                if (!s)
+                    continue;
+                if (ext2_rd(s, indir2_buf) == 0) {
+                    for (uint32_t i2 = 0; i2 < 256; i2++) {
+                        uint32_t lbn = base + i2;
+                        if (lbn >= total)
+                            break;
+                        uint32_t p;
+                        memcpy(&p, indir2_buf + i2 * 4, 4);
+                        if (p)
+                            ext2_free_block(p);
+                    }
+                }
+                ext2_free_block(s);
+            }
         }
+        ext2_free_block(dind);
+        di.block[13] = 0;
     }
+
     di.blocks = 0;
     ext2_wr_inode(ino, &di);
 }
@@ -841,6 +948,57 @@ static int ext2_dir_del(int dir_ino, const char *name)
     return -1;
 }
 
+/* ---- permission checks (multiuser) ----
+ * Classic owner/group/other rwx model against the current identity
+ * (auth.h): root (uid 0) bypasses every check; otherwise the owner
+ * bits apply to the file's owner, the group bits to members of its
+ * group, and the other bits to everyone else. Before auth_init() runs
+ * (format phase) the current uid is 0, so formatting seeds everything
+ * as root and every check passes. */
+
+/* Does the current user hold every bit of `perm` on `node`? */
+static int node_perm(int node, int perm)
+{
+    if (!fs_ready || node <= 0)
+        return 0;
+    if (auth_current_uid() == 0)
+        return 1;
+    ext2_inode_t di;
+    if (ext2_rd_inode(node, &di) < 0)
+        return 0;
+    if ((int)di.uid == auth_current_uid())
+        return ((di.mode >> 6) & perm) == perm;     /* owner bits */
+    if ((int)di.gid == auth_current_gid())
+        return ((di.mode >> 3) & perm) == perm;     /* group bits */
+    return (di.mode & perm) == perm;                /* other bits  */
+}
+
+/* Mutating a directory (creating/removing entries inside it) needs W|X
+ * on the directory: write to add entries, search to reach them. */
+static int perm_write_dir(int dir)
+{
+    return node_perm(dir, FS_PERM_W | FS_PERM_X);
+}
+
+/* Writing (or truncating) a file needs W on the file. */
+static int perm_write_file(int node)
+{
+    return node_perm(node, FS_PERM_W);
+}
+
+int fs_mode(int node)
+{
+    ext2_inode_t di;
+    if (!fs_ready || ext2_rd_inode(node, &di) < 0)
+        return -1;
+    return di.mode & 07777;
+}
+
+int fs_access(int node, int perm)
+{
+    return node_perm(node, perm) ? 1 : 0;
+}
+
 /* ---- public lookup API ---- */
 
 int fs_type(int node)
@@ -897,6 +1055,16 @@ int fs_resolve(const char *path, int from)
         }
         int child = ext2_dir_find(node, tok);
         if (child < 0)
+            return -1;
+        /* Descending into a child directory needs its search (x) bit -
+         * but only when more path remains. The final component is not
+         * traversed, so resolving it for read/stat needs only the
+         * directory's own check, done by the caller. */
+        const char *q = p;
+        while (*q == '/')
+            q++;
+        if (*q && fs_type(child) == FS_TYPE_DIR &&
+            !node_perm(child, FS_PERM_X))
             return -1;
         node = child;
     }
@@ -1022,32 +1190,6 @@ static int fs_name_valid(const char *name)
         if (name[i] == '/')
             return 0;
     return 1;
-}
-
-/* ---- permission checks (multiuser) ----
- * Root (uid 0) may write anywhere. Any other user may write only into
- * directories they own and files they own. Reads are unrestricted.
- * Before auth_init() runs (format phase) the current uid is 0, so
- * formatting seeds everything as root-owned. */
-
-static int perm_write_dir(int dir)
-{
-    if (auth_current_uid() == 0)
-        return 1;
-    ext2_inode_t di;
-    if (ext2_rd_inode(dir, &di) < 0)
-        return 0;
-    return (int)di.uid == auth_current_uid();
-}
-
-static int perm_write_file(int node)
-{
-    if (auth_current_uid() == 0)
-        return 1;
-    ext2_inode_t di;
-    if (ext2_rd_inode(node, &di) < 0)
-        return 0;
-    return (int)di.uid == auth_current_uid();
 }
 
 int fs_create_file(int parent, const char *name)
@@ -1238,6 +1380,8 @@ static int ext2_read_at(int ino, uint32_t off0, char *buf, int max)
         return -1;
     if (fs_type(ino) != FS_TYPE_FILE)
         return -1;
+    if (!node_perm(ino, FS_PERM_R))
+        return -1;
     ext2_inode_t di;
     if (ext2_rd_inode(ino, &di) < 0)
         return -1;
@@ -1421,10 +1565,13 @@ int fs_gid(int node)
 
 int fs_set_mode(int node, uint16_t mode)
 {
-    if (!fs_ready || auth_current_uid() != 0)
+    if (!fs_ready)
         return -1;
     ext2_inode_t di;
     if (ext2_rd_inode(node, &di) < 0)
+        return -1;
+    /* root, or the file's own owner, may chmod */
+    if (auth_current_uid() != 0 && (int)di.uid != auth_current_uid())
         return -1;
     di.mode = (uint16_t)((di.mode & ~07777u) | (mode & 07777u));
     if (ext2_wr_inode(node, &di) < 0)
@@ -1655,8 +1802,10 @@ void fs_format(void)
             "echo script-ran > /tmp/scripted.txt\n"
             "uname\n";
         int f = fs_create_file(scripts, "hello.sh");
-        if (f > 0)
+        if (f > 0) {
             fs_write_file(f, hello, (int)sizeof(hello) - 1, 0);
+            fs_set_mode(f, 0755);        /* executable script */
+        }
     }
 
     ext2_flush();

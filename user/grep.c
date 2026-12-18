@@ -13,7 +13,7 @@ int main(int argc, char **argv)
     const char *path = argv[2];
     int fd = sys_open(path, O_RDONLY);
     if (fd < 0) {
-        uerr("grep", path, "No such file or directory");
+        uerr("grep", path, uerrmsg(fd));
         return 2;
     }
 

@@ -13,7 +13,7 @@ int main(int argc, char **argv)
     for (int i = 1; i < argc; i++) {
         int fd = sys_open(argv[i], O_WRONLY | O_CREAT);
         if (fd < 0) {
-            uerr("touch", argv[i], "cannot create");
+            uerr("touch", argv[i], uerrmsg(fd));
             rc = 1;
         } else {
             sys_close(fd);

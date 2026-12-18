@@ -15,7 +15,7 @@ int main(int argc, char **argv)
     for (int i = 1; i < argc; i++) {
         int fd = sys_open(argv[i], O_RDONLY);
         if (fd < 0) {
-            uerr("wc", argv[i], "No such file or directory");
+            uerr("wc", argv[i], uerrmsg(fd));
             rc = 1;
             continue;
         }

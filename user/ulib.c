@@ -95,3 +95,15 @@ void uerr(const char *tool, const char *arg, const char *msg)
     sys_write(2, msg, ulen(msg));
     sys_write(2, "\n", 1);
 }
+
+const char *uerrmsg(int rc)
+{
+    switch (rc) {
+    case -EPERM:   return "Permission denied";
+    case -ENOENT:  return "No such file or directory";
+    case -EISDIR:  return "Is a directory";
+    case -ENOTDIR: return "Not a directory";
+    case -ENFILE:  return "Too many files";
+    default:       return "Input/output error";
+    }
+}

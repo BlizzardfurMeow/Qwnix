@@ -53,7 +53,9 @@ rem loader places segments at their link-time addresses. Built BEFORE the
 rem kernel so kernel\userblobs.asm can incbin them.
 rem ---------------------------------------------------------------------------
 echo [USER] user programs
-set "UFLAGS=%CFLAGS% -Iuser"
+rem -g0: no debug sections. The kernel incbins every user ELF whole, so
+rem debug info would bloat kernel.elf past the 0xA0000 ISA-hole limit.
+set "UFLAGS=%CFLAGS% -Iuser -g0"
 rem %TARGET% must be here too: without it, zig cc links for the NATIVE
 rem Windows target (lld-link / COFF) and rejects the ELF objects.
 set "ULFLAGS=%TARGET% -nostdlib -T user\linker.ld"
@@ -64,7 +66,7 @@ if errorlevel 1 (
     echo [error] user compile failed: user\ulib.c
     exit /b 1
 )
-for %%p in (hello probe echo cat ls wc grep head tail mkdir rmdir touch rm cp mv uname date df) do (
+for %%p in (hello probe echo cat ls wc grep head tail mkdir rmdir touch rm cp mv uname date df chmod chown cc) do (
     %CC% %UFLAGS% -c user\%%p.c -o build\%%p.o
     if errorlevel 1 (
         echo [error] user compile failed: user\%%p.c

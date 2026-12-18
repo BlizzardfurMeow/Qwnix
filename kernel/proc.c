@@ -22,6 +22,7 @@
 #include "types.h"
 
 /* errno values (small, negative returns from syscalls) */
+#define EPERM    1
 #define ENOENT   2
 #define EBADF    9
 #define EIO      5
@@ -359,11 +360,21 @@ static int sys_open(const char *path, int flags)
             return -ENOENT;
         if (fs_type(parent) != FS_TYPE_DIR)
             return -EINVAL;
+        /* creating an entry needs W|X on the parent directory */
+        if (!fs_access(parent, FS_PERM_W | FS_PERM_X))
+            return -EPERM;
         node = fs_create_file(parent, name);
         if (node < 0)
             return -ENFILE;
-    } else if (fs_type(node) == FS_TYPE_DIR) {
-        return -EISDIR;
+    } else {
+        if (fs_type(node) == FS_TYPE_DIR)
+            return -EISDIR;
+        /* mode bits against the current user, per the open flags */
+        int perm = (flags & O_RDWR) ? (FS_PERM_R | FS_PERM_W)
+                 : (flags & O_WRONLY) ? FS_PERM_W
+                 : FS_PERM_R;
+        if (!fs_access(node, perm))
+            return -EPERM;
     }
 
     int fd = fd_alloc();
@@ -396,6 +407,8 @@ static int sys_mkdir(const char *path)
         return -ENOENT;
     if (fs_type(parent) != FS_TYPE_DIR)
         return -EINVAL;
+    if (!fs_access(parent, FS_PERM_W | FS_PERM_X))
+        return -EPERM;
     int node = fs_mkdir(parent, name);
     return (node < 0) ? -ENFILE : 0;
 }
@@ -407,6 +420,10 @@ static int sys_unlink(const char *path)
         return -ENOENT;
     if (fs_type(node) == FS_TYPE_DIR)
         return -EISDIR;
+    /* removing an entry needs W|X on the parent directory */
+    int par = fs_parent(node);
+    if (par < 0 || !fs_access(par, FS_PERM_W | FS_PERM_X))
+        return -EPERM;
     int rc = fs_remove(node);
     return (rc < 0) ? -EIO : 0;
 }
@@ -423,6 +440,8 @@ static int sys_rename(const char *old, const char *new)
         return -ENOENT;
     if (fs_type(nparent) != FS_TYPE_DIR)
         return -EINVAL;
+    if (!fs_access(nparent, FS_PERM_W | FS_PERM_X))
+        return -EPERM;
 
     return (fs_move(fs_parent(onode), fs_name(onode), nparent, name) < 0)
         ? -EIO : 0;
@@ -435,6 +454,8 @@ static int sys_opendir(const char *path)
         return -ENOENT;
     if (fs_type(node) != FS_TYPE_DIR)
         return -ENOTDIR;
+    if (!fs_access(node, FS_PERM_R))
+        return -EPERM;
 
     int fd = fd_alloc();
     if (fd < 0)
@@ -483,7 +504,34 @@ static int sys_stat(const char *path, stat_t *st)
         return -ENOENT;
     st->type = fs_type(node);
     st->size = (st->type == FS_TYPE_FILE) ? fs_size(node) : 0;
+    int mode = fs_mode(node);
+    int u = fs_uid(node), g = fs_gid(node);
+    st->mode = (mode >= 0) ? (uint32_t)mode : 0;
+    st->uid = (u >= 0) ? (uint32_t)u : 0;
+    st->gid = (g >= 0) ? (uint32_t)g : 0;
     return 0;
+}
+
+static int sys_chmod(const char *path, int mode)
+{
+    int node = syscall_resolve(path);
+    if (node < 0)
+        return -ENOENT;
+    if (mode < 0 || mode > 07777)
+        return -EINVAL;
+    /* root or the file's owner (fs_set_mode enforces) */
+    return (fs_set_mode(node, (uint16_t)mode) < 0) ? -EPERM : 0;
+}
+
+static int sys_chown(const char *path, int uid, int gid)
+{
+    int node = syscall_resolve(path);
+    if (node < 0)
+        return -ENOENT;
+    if (uid < 0 || uid > 65535 || gid < 0 || gid > 65535)
+        return -EINVAL;
+    /* root only (fs_set_owner enforces) */
+    return (fs_set_owner(node, uid, gid) < 0) ? -EPERM : 0;
 }
 
 static int sys_rmdir(const char *path)
@@ -562,6 +610,8 @@ int syscall_dispatch(int eax, int ebx, int ecx, int edx,
     case SYS_DATE:    return sys_date((char *)ebx, ecx);
     case SYS_RMDIR:   return sys_rmdir((const char *)ebx);
     case SYS_FSSTAT:  return sys_fsstat((int *)ecx);
+    case SYS_CHMOD:   return sys_chmod((const char *)ebx, ecx);
+    case SYS_CHOWN:   return sys_chown((const char *)ebx, ecx, edx);
     default:          return -EINVAL;
     }
 }

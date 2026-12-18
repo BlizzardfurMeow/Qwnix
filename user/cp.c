@@ -5,9 +5,11 @@
 static int copy_file(const char *src, const char *dst)
 {
     static char buf[4096];
+    /* Open the source first: a read denial here means the copy never
+     * starts, so no destination is created or touched. */
     int in = sys_open(src, O_RDONLY);
     if (in < 0) {
-        uerr("cp", src, "No such file or directory");
+        uerr("cp", src, uerrmsg(in));
         return 1;
     }
     /* The kernel has no O_TRUNC: writes append. Start from a fresh file
@@ -15,7 +17,7 @@ static int copy_file(const char *src, const char *dst)
     sys_unlink(dst);
     int out = sys_open(dst, O_WRONLY | O_CREAT);
     if (out < 0) {
-        uerr("cp", dst, "cannot create destination");
+        uerr("cp", dst, uerrmsg(out));
         sys_close(in);
         return 1;
     }

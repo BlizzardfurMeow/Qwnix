@@ -31,6 +31,8 @@
 #define SYS_DATE     15
 #define SYS_RMDIR    16
 #define SYS_FSSTAT   17
+#define SYS_CHMOD    18
+#define SYS_CHOWN    19
 
 #define O_RDONLY  0x0000
 #define O_WRONLY  0x0001
@@ -38,6 +40,7 @@
 #define O_CREAT   0x0400
 #define O_APPEND  0x0800
 
+#define EPERM     1
 #define ENOENT    2
 #define EIO       5
 #define EBADF     9
@@ -54,6 +57,9 @@
 typedef struct {
     int type;
     int size;
+    unsigned mode;
+    unsigned uid;
+    unsigned gid;
 } stat_t;
 
 static inline int sys_call3(int n, int a, int b, int c)
@@ -92,5 +98,9 @@ static inline int sys_rmdir(const char *p)
 { return sys_call3(SYS_RMDIR, (int)(long)p, 0, 0); }
 static inline int sys_fsstat(int *buf)
 { return sys_call3(SYS_FSSTAT, 0, (int)(long)buf, 0); }
+static inline int sys_chmod(const char *p, unsigned mode)
+{ return sys_call3(SYS_CHMOD, (int)(long)p, (int)mode, 0); }
+static inline int sys_chown(const char *p, unsigned uid, unsigned gid)
+{ return sys_call3(SYS_CHOWN, (int)(long)p, (int)uid, (int)gid); }
 
 #endif /* QWNIX_H */

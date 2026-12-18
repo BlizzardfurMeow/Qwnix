@@ -24,8 +24,9 @@ int main(int argc, char **argv)
         dst = path;
     }
 
-    if (sys_rename(src, dst) != 0) {
-        uerr("mv", src, "cannot move");
+    int r = sys_rename(src, dst);
+    if (r != 0) {
+        uerr("mv", src, uerrmsg(r));
         return 1;
     }
     return 0;

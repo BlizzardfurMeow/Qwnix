@@ -11,8 +11,9 @@ int main(int argc, char **argv)
 
     int rc = 0;
     for (int i = 1; i < argc; i++) {
-        if (sys_unlink(argv[i]) != 0) {
-            uerr("rm", argv[i], "No such file or directory");
+        int r = sys_unlink(argv[i]);
+        if (r != 0) {
+            uerr("rm", argv[i], uerrmsg(r));
             rc = 1;
         }
     }

@@ -50,18 +50,12 @@ void console_input_eof(void);
 
 /* --- pipe and input redirection (used by the shell) --- */
 
-/* Start a pipe: all console_write output goes to an internal buffer. */
-void console_pipe_start(void);
+/* Route console output to pipe `idx` (a producer's stdout). -1 = screen.
+ * Pipes are the in-kernel FIFOs from kernel/pipe.c. */
+void console_set_out_pipe(int idx);
 
-/* End the pipe and reset state. */
-void console_pipe_end(void);
-
-/* Read up to maxlen-1 bytes from the pipe into buf (NUL-terminated).
- * Returns the number of bytes read, or 0 if the pipe is exhausted. */
-int console_pipe_get(char *buf, int maxlen);
-
-/* Read all remaining pipe data into buf. Returns the number of bytes read. */
-int console_pipe_read_all(char *buf, int maxlen);
+/* Route console input (fd 0) to pipe `idx` (a consumer's stdin). -1 = keyboard. */
+void console_set_in_pipe(int idx);
 
 /* Set the input source: node >= 0 reads from that file, -1 = keyboard. */
 void console_input_set(int node);

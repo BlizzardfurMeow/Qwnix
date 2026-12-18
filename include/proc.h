@@ -23,14 +23,18 @@
  *   SYS_RENAME  11  rename(old, new)
  *   SYS_OPENDIR 12  opendir(path)       -> fd or -errno
  *   SYS_READDIR 13  readdir(fd, buf)    -> name length, 0 at end
- *   SYS_STAT    14  stat(path, buf)     -> type/size written
+ *   SYS_STAT    14  stat(path, buf)     -> type/size/mode/uid/gid
  *   SYS_DATE    15  date(buf, buflen)
  *   SYS_RMDIR   16  rmdir(path)         -> remove an empty directory
  *   SYS_FSSTAT  17  fsstat(buf)         -> buf[0..3] = blocks used/total,
  *                                          inodes used/total
+ *   SYS_CHMOD   18  chmod(path, mode)   -> root or the file's owner
+ *   SYS_CHOWN   19  chown(path, uid, gid) -> root only
  *
  * open flags: O_RDONLY 0, O_WRONLY 1, O_RDWR 2, O_CREAT 0x400,
- * O_APPEND 0x800. */
+ * O_APPEND 0x800. Every path syscall enforces the owner/group/other
+ * rwx mode bits against the current user (root bypasses); denial is
+ * EPERM. */
 
 #define SYS_EXIT     1
 #define SYS_READ     3
@@ -46,6 +50,8 @@
 #define SYS_DATE     15
 #define SYS_RMDIR    16
 #define SYS_FSSTAT   17
+#define SYS_CHMOD    18
+#define SYS_CHOWN    19
 
 /* Interrupt vector used by the ring-3 syscall stub. int 0x80 collides with
  * Intel's reserved 0x80 (double-fault) vector, which QEMU's TCG decodes as
@@ -59,6 +65,7 @@
 #define O_CREAT   0x0400
 #define O_APPEND  0x0800
 
+#define EPERM     1
 #define ENOENT    2
 #define EIO       5
 #define EBADF     9
@@ -72,10 +79,13 @@
 #define FS_TYPE_DIR   1
 #define FS_TYPE_FILE  2
 
-/* stat() result buffer: { type, size } */
+/* stat() result buffer: { type, size, mode, uid, gid } */
 typedef struct {
     int32_t type;
     int32_t size;
+    uint32_t mode;
+    uint32_t uid;
+    uint32_t gid;
 } stat_t;
 
 /* Load the ELF32 program `node` from the filesystem into memory and

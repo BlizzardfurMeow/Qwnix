@@ -22,8 +22,11 @@
 #define FS_ROOT_INO       2         /* root directory inode               */
 #define FS_MAX_NAME       32        /* name limit (shell token size)      */
 
-/* 12 direct + 256 single-indirect = 268 blocks = 268 KiB max file */
-#define FS_MAX_FILE       (268 * FS_BLOCK_SIZE)
+/* 12 direct + 256 single-indirect + 256x256 double-indirect blocks.
+ * The theoretical cap (65804 KiB) far exceeds the 7 MiB FS region, so
+ * the practical limit is the region itself: allocation fails once the
+ * block bitmap runs out, and FS_MAX_FILE is just a sanity bound. */
+#define FS_MAX_FILE       ((FS_TOTAL_BLOCKS - 32) * FS_BLOCK_SIZE)
 
 #define FS_TYPE_FREE  0
 #define FS_TYPE_DIR   1
@@ -57,12 +60,21 @@ int  fs_move(int src_parent, const char *srcname,
 int  fs_remove(int node);
 
 /* --- ownership / permissions (multiuser) ---
- * Writes are enforced against the current user (auth.h): root (uid 0)
- * may write anywhere; others only inside directories and files they
- * own. New files/directories are owned by the current user. */
+ * Classic owner/group/other rwx model, enforced against the current
+ * identity (auth.h): root (uid 0) bypasses every check; otherwise the
+ * owner bits apply to the file's owner, the group bits to members of
+ * its group, and the other bits to everyone else. New files/directories
+ * are owned by the current user (files 0644, directories 0755). */
+#define FS_PERM_R  4                       /* read / list            */
+#define FS_PERM_W  2                       /* write / append         */
+#define FS_PERM_X  1                       /* execute / search       */
+
 int  fs_uid(int node);                      /* owner uid, -1 on error */
 int  fs_gid(int node);                      /* owner gid, -1 on error */
-int  fs_set_mode(int node, uint16_t mode);  /* root only; permission bits */
+int  fs_mode(int node);                     /* permission bits 0-07777, -1 */
+int  fs_access(int node, int perm);         /* 1 when the current user
+                                             * holds all bits of perm */
+int  fs_set_mode(int node, uint16_t mode);  /* root or the file's owner */
 int  fs_set_owner(int node, int uid, int gid); /* root only */
 
 /* --- statistics (df) --- */

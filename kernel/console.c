@@ -2,6 +2,7 @@
 #include "io.h"
 #include "fs.h"
 #include "keyboard.h"
+#include "pipe.h"
 #include "string.h"
 #include "types.h"
 #include <stdarg.h>
@@ -19,20 +20,19 @@ static int cur_y;
 /* Redirect target: -1 = screen, >=0 = append to this filesystem node */
 static int redirect_node = -1;
 
-/* Pipe buffer for command chaining (cmd1 | cmd2).
- * pipe_write_pos: where the next write goes; pipe_read_pos: where the next read comes from.
- * pipe_len: total bytes written so far. */
-#define PIPE_BUF_SIZE 4096
-static char pipe_buf[PIPE_BUF_SIZE];
-static int pipe_write_pos;
-static int pipe_read_pos;
-static int pipe_len;
+/* Active pipe for command chaining (cmd1 | cmd2). out_pipe receives console
+ * output (a producer's stdout); in_pipe feeds console input (a consumer's
+ * stdin). Both are indices into kernel/pipe.c; -1 means "not a pipe"
+ * (screen / keyboard). Set explicitly in console_init - see the note there. */
+static int out_pipe;
+static int in_pipe;
 
 /* Input file for < redirection: -1 = keyboard, >=0 = read from this FS node.
  * input_pos: current read offset in the file. */
+#define INPUT_BUF_SIZE 4096
 static int input_node = -1;
 static int input_pos;
-static char input_buf[PIPE_BUF_SIZE];  /* slurped file content */
+static char input_buf[INPUT_BUF_SIZE];  /* slurped file content */
 static int input_len;
 
 /* Force EOF on all console input (headless self-test: no keyboard). */
@@ -175,13 +175,13 @@ void console_init(void)
 {
     serial_init();
     cur_x = cur_y = 0;
-    pipe_write_pos = -1;  /* no pipe active initially */
-    /* pipe_read_pos MUST also start at -1: it is a static (zeroed by
-     * entry.asm), and 0 means "pipe active, reading at offset 0" -
-     * console_getchar_raw() would report EOF for every keyboard read,
-     * killing the shell input and (with the old prompt loop) causing
+    /* out_pipe/in_pipe MUST start at -1: they are statics (zeroed by
+     * entry.asm), and 0 would mean "pipe 0 active" - console_getchar_raw()
+     * would then read from an empty pipe and report EOF for every keyboard
+     * read, killing the shell input and (with the old prompt loop) causing
      * the infinite "> " scroll. */
-    pipe_read_pos = -1;
+    out_pipe = -1;
+    in_pipe = -1;
     console_clear();
 }
 
@@ -205,11 +205,9 @@ void console_write(const char *data, int len)
         fs_append(redirect_node, data, len);
         return;
     }
-    if (pipe_write_pos >= 0) {
-        /* Output redirected to a pipe: buffer it for the next command */
-        for (int i = 0; i < len && pipe_write_pos < PIPE_BUF_SIZE; i++)
-            pipe_buf[pipe_write_pos++] = data[i];
-        pipe_len = pipe_write_pos;
+    if (out_pipe >= 0) {
+        /* Output piped to the next command: buffer it in kernel memory */
+        pipe_write(out_pipe, data, len);
         return;
     }
     serial_write(data, len);
@@ -257,25 +255,25 @@ static int console_getchar_raw(void)
             return -1;  /* EOF */
         return (unsigned char)input_buf[input_pos++];
     }
-    if (pipe_read_pos >= 0 && pipe_read_pos < pipe_len) {
-        /* Reading from a pipe: return chars from the pipe buffer */
-        return (unsigned char)pipe_buf[pipe_read_pos++];
+    if (in_pipe >= 0) {
+        /* Reading from a pipe: one byte at a time; EOF when drained */
+        char c;
+        if (pipe_read(in_pipe, &c, 1) <= 0)
+            return -1;
+        return (unsigned char)c;
     }
     /* Default: keyboard, plus COM1 serial input so a terminal running
      * QEMU with -serial stdio can type into the shell. Blocks until a
      * character arrives from either source (serial never signals EOF). */
-    if (input_node < 0 && pipe_read_pos < 0) {
-        for (;;) {
-            int c = kbd_getchar_nb();
-            if (c >= 0)
-                return c;
-            int s = serial_getchar_nb();
-            if (s >= 0)
-                return s;
-            io_pause();
-        }
+    for (;;) {
+        int c = kbd_getchar_nb();
+        if (c >= 0)
+            return c;
+        int s = serial_getchar_nb();
+        if (s >= 0)
+            return s;
+        io_pause();
     }
-    return -1;  /* EOF if pipe is active but exhausted */
 }
 
 /* Public wrapper for the syscall stdin (fd 0). */
@@ -399,43 +397,16 @@ int console_cursor_synced(void)
 
 /* ---------- pipe and input redirection ---------- */
 
-void console_pipe_start(void)
+/* Route console output to pipe `idx` (a producer's stdout). -1 = screen. */
+void console_set_out_pipe(int idx)
 {
-    pipe_write_pos = 0;
-    pipe_read_pos = -1;  /* not reading yet */
-    pipe_len = 0;
+    out_pipe = idx;
 }
 
-void console_pipe_end(void)
+/* Route console input (fd 0) to pipe `idx` (a consumer's stdin). -1 = keyboard. */
+void console_set_in_pipe(int idx)
 {
-    pipe_write_pos = -1;
-    pipe_read_pos = -1;
-    pipe_len = 0;
-}
-
-int console_pipe_get(char *buf, int maxlen)
-{
-    if (pipe_read_pos < 0) {
-        /* Start reading from the pipe */
-        pipe_read_pos = 0;
-    }
-    int n = 0;
-    while (n < maxlen - 1 && pipe_read_pos < pipe_len)
-        buf[n++] = pipe_buf[pipe_read_pos++];
-    buf[n] = 0;
-    return n;
-}
-
-/* Read all remaining pipe data into buf. Returns the number of bytes read. */
-int console_pipe_read_all(char *buf, int maxlen)
-{
-    if (pipe_read_pos < 0)
-        pipe_read_pos = 0;
-    int n = 0;
-    while (n < maxlen - 1 && pipe_read_pos < pipe_len)
-        buf[n++] = pipe_buf[pipe_read_pos++];
-    buf[n] = 0;
-    return n;
+    in_pipe = idx;
 }
 
 void console_input_set(int node)
