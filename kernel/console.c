@@ -19,6 +19,25 @@ static int cur_y;
 /* Redirect target: -1 = screen, >=0 = append to this filesystem node */
 static int redirect_node = -1;
 
+/* Pipe buffer for command chaining (cmd1 | cmd2).
+ * pipe_write_pos: where the next write goes; pipe_read_pos: where the next read comes from.
+ * pipe_len: total bytes written so far. */
+#define PIPE_BUF_SIZE 4096
+static char pipe_buf[PIPE_BUF_SIZE];
+static int pipe_write_pos;
+static int pipe_read_pos;
+static int pipe_len;
+
+/* Input file for < redirection: -1 = keyboard, >=0 = read from this FS node.
+ * input_pos: current read offset in the file. */
+static int input_node = -1;
+static int input_pos;
+static char input_buf[PIPE_BUF_SIZE];  /* slurped file content */
+static int input_len;
+
+/* Force EOF on all console input (headless self-test: no keyboard). */
+static int input_eof = 0;
+
 /* ---------- COM1 serial (0x3F8) - mirrors all output ---------- */
 
 #define COM1        0x3F8
@@ -31,6 +50,12 @@ static int redirect_node = -1;
 
 #define LSR_THRE    0x20
 
+/* 1 when a real UART answers at COM1 (probed in serial_init). When no
+ * serial device exists (e.g. a GUI boot with no -serial), every register
+ * reads 0xFF - including LSR's Data-Ready bit, which would feed endless
+ * 0xFF garbage into console input. Serial reads are skipped when absent. */
+static int serial_present;
+
 static void serial_init(void)
 {
     outb(COM1_IRQ, 0x80);      /* DLAB = 1 */
@@ -39,6 +64,9 @@ static void serial_init(void)
     outb(COM1_LCR, 0x03);      /* 8N1, DLAB = 0 */
     outb(COM1_FCR, 0xC7);      /* FIFO clear + trigger 14 */
     outb(COM1_MCR, 0x0B);      /* DTR | RTS | OUT2 */
+    /* A live 16550 with an empty FIFO reads LSR as THRE (0x20) or a
+     * similar partial value; an absent device reads all-ones. */
+    serial_present = (inb(COM1_LSR) != 0xFF);
 }
 
 static void serial_write(const char *data, int len)
@@ -147,6 +175,13 @@ void console_init(void)
 {
     serial_init();
     cur_x = cur_y = 0;
+    pipe_write_pos = -1;  /* no pipe active initially */
+    /* pipe_read_pos MUST also start at -1: it is a static (zeroed by
+     * entry.asm), and 0 means "pipe active, reading at offset 0" -
+     * console_getchar_raw() would report EOF for every keyboard read,
+     * killing the shell input and (with the old prompt loop) causing
+     * the infinite "> " scroll. */
+    pipe_read_pos = -1;
     console_clear();
 }
 
@@ -170,6 +205,13 @@ void console_write(const char *data, int len)
         fs_append(redirect_node, data, len);
         return;
     }
+    if (pipe_write_pos >= 0) {
+        /* Output redirected to a pipe: buffer it for the next command */
+        for (int i = 0; i < len && pipe_write_pos < PIPE_BUF_SIZE; i++)
+            pipe_buf[pipe_write_pos++] = data[i];
+        pipe_len = pipe_write_pos;
+        return;
+    }
     serial_write(data, len);
     for (int i = 0; i < len; i++)
         vga_putc(data[i]);
@@ -190,12 +232,90 @@ void console_putc(char c)
     console_write(&c, 1);
 }
 
-int console_gets(char *buf, int maxlen)
+/* Non-blocking COM1 receive: returns the next byte the host sent, or
+ * -1 when nothing is pending. Lets the shell be driven from a terminal
+ * running QEMU with -serial stdio (no PS/2 keyboard events arrive in
+ * that setup, so without this the "keyboard" appears dead). */
+static int serial_getchar_nb(void)
+{
+    if (!serial_present)
+        return -1;
+    if (inb(COM1_LSR) & 0x01)       /* LSR bit 0: Data Ready */
+        return inb(COM1_DATA);
+    return -1;
+}
+
+/* Read one character from the current input source (keyboard, pipe, or file).
+ * Returns the character, or -1 on EOF (pipe/file exhausted). */
+static int console_getchar_raw(void)
+{
+    if (input_eof)
+        return -1;   /* headless self-test: never wait for the keyboard */
+    if (input_node >= 0) {
+        /* Reading from a file: return chars from the slurped buffer */
+        if (input_pos >= input_len)
+            return -1;  /* EOF */
+        return (unsigned char)input_buf[input_pos++];
+    }
+    if (pipe_read_pos >= 0 && pipe_read_pos < pipe_len) {
+        /* Reading from a pipe: return chars from the pipe buffer */
+        return (unsigned char)pipe_buf[pipe_read_pos++];
+    }
+    /* Default: keyboard, plus COM1 serial input so a terminal running
+     * QEMU with -serial stdio can type into the shell. Blocks until a
+     * character arrives from either source (serial never signals EOF). */
+    if (input_node < 0 && pipe_read_pos < 0) {
+        for (;;) {
+            int c = kbd_getchar_nb();
+            if (c >= 0)
+                return c;
+            int s = serial_getchar_nb();
+            if (s >= 0)
+                return s;
+            io_pause();
+        }
+    }
+    return -1;  /* EOF if pipe is active but exhausted */
+}
+
+/* Public wrapper for the syscall stdin (fd 0). */
+int console_getchar_raw_pub(void)
+{
+    return console_getchar_raw();
+}
+
+void console_input_eof(void)
+{
+    input_eof = 1;
+}
+
+/* Line editing callback: called by console_gets when a special key is pressed.
+ * The callback can modify buf and *len, and should return 1 if it handled the key
+ * (console_gets will then redraw the line), or 0 to ignore. */
+typedef int (*line_hook_t)(int key, char *buf, int *len);
+
+int console_gets_hooked(char *buf, int maxlen, line_hook_t hook)
 {
     int len = 0;
+    int line_start_x = cur_x;
+    int line_start_y = cur_y;
 
     for (;;) {
-        int c = kbd_getchar();
+        int c = console_getchar_raw();
+        if (c < 0) {
+            /* EOF (pipe/file exhausted, or forced EOF): return -1 so the
+             * caller can tell "end of input" from an empty line. Without
+             * this the shell prompt loop spins forever re-printing the
+             * prompt (the headless self-test log used to bloat to >1 MB
+             * of "> " spam after the test finished). */
+            buf[len] = 0;
+            return -1;
+        }
+
+        /* Terminals (serial stdio) send CR on Enter; the PS/2 keyboard
+         * path delivers LF. Accept both as end-of-line. */
+        if (c == '\r')
+            c = '\n';
 
         if (c == '\n') {
             buf[len] = 0;
@@ -211,8 +331,23 @@ int console_gets(char *buf, int maxlen)
             continue;
         }
 
-        /* Skip special keys (editor-only) and other control codes */
-        if (c >= 0x100 || (c < 0x20 && c != '\t'))
+        /* Special keys (>= 0x100) and Tab: pass to hook if provided */
+        if (c >= 0x100 || c == '\t') {
+            if (hook && hook(c, buf, &len)) {
+                /* Hook handled it: redraw the line from start position */
+                cur_x = line_start_x;
+                cur_y = line_start_y;
+                for (int i = 0; i < len; i++)
+                    vga_put_entry(buf[i], cur_x + i, cur_y);
+                /* Clear to end of line (simple: just advance cursor) */
+                cur_x += len;
+                vga_set_hw_cursor();
+            }
+            continue;
+        }
+
+        /* Skip other control codes */
+        if (c < 0x20)
             continue;
 
         if (len < maxlen - 1) {
@@ -220,6 +355,11 @@ int console_gets(char *buf, int maxlen)
             console_putc((char)c);
         }
     }
+}
+
+int console_gets(char *buf, int maxlen)
+{
+    return console_gets_hooked(buf, maxlen, NULL);
 }
 
 /* ---------- direct VGA access (text editor) ---------- */
@@ -255,6 +395,67 @@ int console_cursor_synced(void)
     int hi = inb(0x3D5);
     return ((uint16_t)(lo | (hi << 8)) ==
             (uint16_t)(cur_y * VGA_WIDTH + cur_x)) ? 0 : 1;
+}
+
+/* ---------- pipe and input redirection ---------- */
+
+void console_pipe_start(void)
+{
+    pipe_write_pos = 0;
+    pipe_read_pos = -1;  /* not reading yet */
+    pipe_len = 0;
+}
+
+void console_pipe_end(void)
+{
+    pipe_write_pos = -1;
+    pipe_read_pos = -1;
+    pipe_len = 0;
+}
+
+int console_pipe_get(char *buf, int maxlen)
+{
+    if (pipe_read_pos < 0) {
+        /* Start reading from the pipe */
+        pipe_read_pos = 0;
+    }
+    int n = 0;
+    while (n < maxlen - 1 && pipe_read_pos < pipe_len)
+        buf[n++] = pipe_buf[pipe_read_pos++];
+    buf[n] = 0;
+    return n;
+}
+
+/* Read all remaining pipe data into buf. Returns the number of bytes read. */
+int console_pipe_read_all(char *buf, int maxlen)
+{
+    if (pipe_read_pos < 0)
+        pipe_read_pos = 0;
+    int n = 0;
+    while (n < maxlen - 1 && pipe_read_pos < pipe_len)
+        buf[n++] = pipe_buf[pipe_read_pos++];
+    buf[n] = 0;
+    return n;
+}
+
+void console_input_set(int node)
+{
+    input_node = node;
+    input_pos = 0;
+    input_len = 0;
+    if (node >= 0) {
+        /* Slurp the file into input_buf */
+        input_len = fs_read_file(node, input_buf, (int)sizeof(input_buf));
+        if (input_len < 0)
+            input_len = 0;
+    }
+}
+
+void console_input_reset(void)
+{
+    input_node = -1;
+    input_pos = 0;
+    input_len = 0;
 }
 
 void console_vga_write(const char *s, int n, int attr)

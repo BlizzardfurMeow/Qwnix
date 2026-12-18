@@ -1,6 +1,8 @@
 #include "shell.h"
 #include "console.h"
 #include "fs.h"
+#include "keyboard.h"
+#include "proc.h"
 #include "string.h"
 #include "types.h"
 
@@ -8,12 +10,14 @@
 #define MAX_ARGS  16
 #define MAX_PATH  160
 #define SCRIPT_DEPTH_MAX 4
+#define PIPE_BUF_SIZE 4096
 
 typedef struct {
     int   argc;
     char *argv[MAX_ARGS];
     int   redir;          /* -1 none, 0 for '>', 1 for '>>' */
     char *redir_file;     /* target path, NULL if none */
+    char *input_file;     /* path for '<' redirection, NULL if none */
 } cmdline_t;
 
 #define ROOT_NODE FS_ROOT_INO
@@ -68,7 +72,8 @@ void shell_print_pwd(void)
 static char parse_store[4 * MAX_LINE];
 
 /* Tokenize a command line. Supports double quotes and splits out
- * '>' / '>>' redirection tokens. Returns 0 on success. */
+ * '>' / '>>' / '<' redirection tokens and '|' pipe tokens.
+ * Returns 0 on success. */
 static int parse_line(char *line, cmdline_t *cmd)
 {
     int sp = 0;
@@ -77,6 +82,7 @@ static int parse_line(char *line, cmdline_t *cmd)
     cmd->argc = 0;
     cmd->redir = -1;
     cmd->redir_file = NULL;
+    cmd->input_file = NULL;
 
     while (*p) {
         while (*p == ' ' || *p == '\t')
@@ -105,7 +111,24 @@ static int parse_line(char *line, cmdline_t *cmd)
             cmd->argv[cmd->argc++] = &parse_store[start];
     }
 
-    /* Extract redirection */
+    /* Extract '<' input redirection */
+    for (int i = 0; i < cmd->argc; i++) {
+        if (strcmp(cmd->argv[i], "<") == 0) {
+            if (i + 1 < cmd->argc) {
+                cmd->input_file = cmd->argv[i + 1];
+                /* remove both tokens */
+                for (int j = i; j + 2 < cmd->argc; j++)
+                    cmd->argv[j] = cmd->argv[j + 2];
+                cmd->argc -= 2;
+            } else {
+                kprintf("sh: syntax error near unexpected token `<'\n");
+                return -1;
+            }
+            break;
+        }
+    }
+
+    /* Extract '>' / '>>' output redirection */
     for (int i = 0; i < cmd->argc; i++) {
         if (strcmp(cmd->argv[i], ">") == 0 ||
             strcmp(cmd->argv[i], ">>") == 0) {
@@ -221,6 +244,26 @@ static int dispatch(cmdline_t *cmd)
             kprintf("sh: %s: is a directory\n", cmd->argv[0]);
             return 126;
         }
+
+        /* ELF executables run as standalone programs (ring 3,
+         * int 0x81 syscalls); text files run as shell scripts.
+         * Only the first 64 bytes are needed to recognise the ELF
+         * magic; the loader itself streams headers and segments
+         * from the filesystem (no whole-file buffer - .bss and the
+         * kernel stack must stay below 0xA0000). */
+        char magic[64];
+        int n = fs_read_file(node, magic, (int)sizeof(magic));
+        if (n > 0 && proc_is_elf(magic, n)) {
+            uint32_t entry = proc_load_elf(node);
+            if (entry == 0) {
+                kprintf("sh: %s: cannot load ELF program\n", cmd->argv[0]);
+                return 126;
+            }
+            /* Sync the syscall cwd with the shell's */
+            proc_set_cwd(cwd);
+            return proc_run(entry, cmd->argc, cmd->argv);
+        }
+
         return run_script(node);
     }
 
@@ -230,30 +273,45 @@ static int dispatch(cmdline_t *cmd)
 
 /* ---------- public entry points ---------- */
 
-void shell_exec(const char *line)
+/* Execute a single command segment (no pipes). Handles < and > redirection. */
+static int exec_segment(cmdline_t *cmd)
 {
-    cmdline_t cmd;
-    char *mutable_line = (char *)line;
+    if (cmd->argc == 0)
+        return 0;
 
-    if (parse_line(mutable_line, &cmd) < 0)
-        return;
-    if (cmd.argc == 0)
-        return;
+    /* Set up input redirection (< file) */
+    int input_target = -1;
+    if (cmd->input_file) {
+        int node = fs_resolve(cmd->input_file, cwd);
+        if (node < 0) {
+            kprintf("sh: cannot open '%s': No such file or directory\n",
+                    cmd->input_file);
+            return 1;
+        }
+        if (fs_type(node) != FS_TYPE_FILE) {
+            kprintf("sh: %s: Is a directory\n", cmd->input_file);
+            return 1;
+        }
+        console_input_set(node);
+        input_target = node;
+    }
 
-    /* Set up output redirection */
-    int target = -1;
-    if (cmd.redir_file) {
+    /* Set up output redirection (> or >> file) */
+    int output_target = -1;
+    if (cmd->redir_file) {
         char name[FS_MAX_NAME];
-        int parent = fs_resolve_parent(cmd.redir_file, cwd, name);
+        int parent = fs_resolve_parent(cmd->redir_file, cwd, name);
 
         if (parent < 0 || !name[0]) {
             kprintf("sh: cannot open '%s': No such file or directory\n",
-                    cmd.redir_file);
-            return;
+                    cmd->redir_file);
+            console_input_reset();
+            return 1;
         }
         if (fs_type(parent) != FS_TYPE_DIR) {
-            kprintf("sh: %s: Not a directory\n", cmd.redir_file);
-            return;
+            kprintf("sh: %s: Not a directory\n", cmd->redir_file);
+            console_input_reset();
+            return 1;
         }
 
         int node = fs_find_child(parent, name);
@@ -261,25 +319,283 @@ void shell_exec(const char *line)
             node = fs_create_file(parent, name);
             if (node < 0) {
                 kprintf("sh: cannot create '%s': filesystem full\n",
-                        cmd.redir_file);
-                return;
+                        cmd->redir_file);
+                console_input_reset();
+                return 1;
             }
         } else if (fs_type(node) != FS_TYPE_FILE) {
-            kprintf("sh: %s: Is a directory\n", cmd.redir_file);
-            return;
+            kprintf("sh: %s: Is a directory\n", cmd->redir_file);
+            console_input_reset();
+            return 1;
         }
 
-        if (cmd.redir == 0)
+        if (cmd->redir == 0)
             fs_write_file(node, "", 0, 0);   /* truncate */
 
         console_set_target(node);
-        target = node;
+        output_target = node;
     }
 
-    dispatch(&cmd);
+    int rc = dispatch(cmd);
 
-    if (target >= 0)
+    if (output_target >= 0)
         console_set_target(-1);
+    if (input_target >= 0)
+        console_input_reset();
+
+    return rc;
+}
+
+void shell_exec(const char *line)
+{
+    /* Check for pipes: split on '|' (not inside quotes) and execute each segment */
+    char buf[MAX_LINE];
+    strcpy(buf, line);
+
+    /* Find all pipe positions (outside quotes) */
+    int in_quote = 0;
+    char *pipe_positions[MAX_ARGS];
+    int pipe_count = 0;
+
+    for (char *p = buf; *p; p++) {
+        if (*p == '"') {
+            in_quote = !in_quote;
+            continue;
+        }
+        if (!in_quote && *p == '|') {
+            *p = 0;  /* terminate this segment */
+            pipe_positions[pipe_count++] = p + 1;
+            if (pipe_count >= MAX_ARGS)
+                break;
+        }
+    }
+
+    if (pipe_count == 0) {
+        /* No pipes: execute normally */
+        cmdline_t cmd;
+        if (parse_line(buf, &cmd) < 0)
+            return;
+        exec_segment(&cmd);
+        return;
+    }
+
+    /* Pipes: execute each segment, chaining output to input */
+    char *segments[MAX_ARGS + 1];
+    segments[0] = buf;
+    for (int i = 0; i < pipe_count; i++)
+        segments[i + 1] = pipe_positions[i];
+
+    /* Start pipe for the first segment */
+    console_pipe_start();
+
+    for (int i = 0; i <= pipe_count; i++) {
+        cmdline_t cmd;
+        if (parse_line(segments[i], &cmd) < 0) {
+            console_pipe_end();
+            return;
+        }
+        if (cmd.argc == 0) {
+            console_pipe_end();
+            return;
+        }
+
+        /* For segments after the first: read from the pipe as input.
+         * The previous segment wrote to pipe_buf; slurp it and feed it
+         * to this segment via console_input_set (which reads from a file).
+         * We use a temp file to bridge pipe output to file input. */
+        if (i > 0) {
+            static char pipe_input[PIPE_BUF_SIZE];
+            int n = console_pipe_read_all(pipe_input, (int)sizeof(pipe_input));
+            pipe_input[n] = 0;
+
+            /* Write the pipe content to a temp file and use it as input */
+            int tmp_node = fs_create_file(cwd, ".pipe_tmp");
+            if (tmp_node >= 0) {
+                fs_write_file(tmp_node, pipe_input, n, 0);
+                console_input_set(tmp_node);
+                /* Execute the segment, then clean up */
+                exec_segment(&cmd);
+                console_input_reset();
+                fs_remove(tmp_node);
+                continue;
+            }
+            /* Fallback: if we can't create a temp file, just exec normally */
+        }
+
+        /* For the first segment (i == 0): the pipe is active for output,
+         * but input should still come from keyboard/files as normal.
+         * exec_segment will handle any < redirection in the command. */
+        exec_segment(&cmd);
+    }
+
+    console_pipe_end();
+}
+
+/* Command history: store the last 32 commands. */
+#define HISTORY_SIZE 32
+static char history[HISTORY_SIZE][MAX_LINE];
+static int history_count;
+
+/* History browsing hook: called by console_gets_hooked when arrow keys are pressed.
+ * Up arrow: go to previous history entry. Down arrow: go to next (or clear if past end). */
+static int hist_idx = -1;  /* current position (-1 = not browsing) */
+static char saved_line[MAX_LINE];  /* save current line when starting to browse */
+
+static int history_hook(int key, char *buf, int *len)
+{
+    if (key == KEY_UP) {
+        if (history_count == 0)
+            return 1;  /* nothing to browse */
+
+        if (hist_idx == -1) {
+            /* Start browsing: save current line */
+            strcpy(saved_line, buf);
+            hist_idx = history_count - 1;  /* start from most recent */
+        } else if (hist_idx > 0) {
+            hist_idx--;
+        }
+
+        strcpy(buf, history[hist_idx]);
+        *len = strlen(buf);
+        return 1;
+    }
+
+    if (key == KEY_DOWN) {
+        if (hist_idx == -1)
+            return 1;  /* not browsing */
+
+        if (hist_idx < history_count - 1) {
+            hist_idx++;
+            strcpy(buf, history[hist_idx]);
+            *len = strlen(buf);
+        } else {
+            /* Past the end: restore saved line and stop browsing */
+            strcpy(buf, saved_line);
+            *len = strlen(buf);
+            hist_idx = -1;
+        }
+        return 1;
+    }
+
+    return 0;  /* not handled */
+}
+
+/* Tab completion: complete the last token on the current line.
+ * Completes against: builtin commands, programs in /bin and /scripts,
+ * and entries in the current directory.
+ * A unique match is inserted; multiple matches are listed; no match
+ * does nothing. */
+#define COMPLETE_MAX 64
+
+static int complete_hook(int key, char *buf, int *len)
+{
+    if (key != '\t')
+        return 0;
+
+    /* Find the start of the last token (scan backwards from end) */
+    int start = *len;
+    while (start > 0 && buf[start - 1] != ' ')
+        start--;
+    if (start >= *len)
+        return 1;  /* nothing to complete yet */
+
+    const char *prefix = &buf[start];
+    int plen = *len - start;
+
+    /* Candidate names: fs_name() returns a single static buffer, so
+     * directory entries must be copied into owned storage. */
+    static char cands[COMPLETE_MAX][FS_MAX_NAME];
+    int ncands = 0;
+
+    /* Built-in commands */
+    for (int i = 0; i < builtin_cmds_count && ncands < COMPLETE_MAX; i++)
+        strcpy(cands[ncands++], builtin_cmds[i].name);
+
+    /* Standalone programs in /bin (the shell resolves bare names there) */
+    int bin = fs_resolve("/bin", FS_ROOT_INO);
+    if (bin > 0 && fs_type(bin) == FS_TYPE_DIR) {
+        int nbin = fs_count_children(bin);
+        for (int i = 0; i < nbin && ncands < COMPLETE_MAX; i++) {
+            int child = fs_child(bin, i);
+            if (child >= 0)
+                strcpy(cands[ncands++], fs_name(child));
+        }
+    }
+
+    /* Entries in the current directory */
+    int nchildren = fs_count_children(cwd);
+    for (int i = 0; i < nchildren && ncands < COMPLETE_MAX; i++) {
+        int child = fs_child(cwd, i);
+        if (child >= 0)
+            strcpy(cands[ncands++], fs_name(child));
+    }
+
+    /* Find matches */
+    int match_idx[COMPLETE_MAX];
+    int nmatches = 0;
+    for (int i = 0; i < ncands; i++) {
+        if (strncmp(cands[i], prefix, plen) == 0)
+            match_idx[nmatches++] = i;
+    }
+
+    if (nmatches == 0)
+        return 1;  /* no match, do nothing */
+
+    /* Find the common prefix length past the typed prefix */
+    const char *first = cands[match_idx[0]];
+    int cp = plen;
+    for (int i = 1; i < nmatches; i++) {
+        const char *c = cands[match_idx[i]];
+        if (strlen(c) <= cp || c[cp] != first[cp])
+            break;
+        cp++;
+    }
+
+    if (cp > plen && strlen(first) > cp) {
+        /* Common completion: extend buf to the common prefix */
+        int newlen = start + cp;
+        if (newlen < MAX_LINE) {
+            for (int i = plen; i < cp; i++)
+                buf[start + i] = first[i];
+            *len = newlen;
+        }
+        return 1;
+    }
+
+    if (nmatches == 1 && strlen(first) > plen) {
+        /* Single match: insert the rest */
+        int complen = strlen(first);
+        if (start + complen < MAX_LINE) {
+            strcpy(&buf[start], first);
+            *len = start + complen;
+        }
+        return 1;
+    }
+
+    /* Multiple matches: list them, then redraw prompt + line */
+    kprintf("\n");
+    for (int i = 0; i < nmatches; i++)
+        kprintf("%s  ", cands[match_idx[i]]);
+    kprintf("\n");
+    make_pwd();
+    kprintf("%s> ", pwd_buf);
+    console_puts(buf);
+    return 1;
+}
+
+/* Combined hook: Tab completion, then history (arrow keys). */
+static int line_hook(int key, char *buf, int *len)
+{
+    if (complete_hook(key, buf, len))
+        return 1;
+    return history_hook(key, buf, len);
+}
+
+/* Public wrapper for the headless self-test: complete the last token
+ * of the line in place. */
+int shell_complete_line(char *buf, int *len)
+{
+    return complete_hook('\t', buf, len);
 }
 
 void shell_run(void)
@@ -289,7 +605,33 @@ void shell_run(void)
     for (;;) {
         make_pwd();
         kprintf("%s> ", pwd_buf);
-        console_gets(line, MAX_LINE);
-        shell_exec(line);
+
+        /* Reset history browsing state for each new prompt */
+        hist_idx = -1;
+
+        int len = console_gets_hooked(line, MAX_LINE, line_hook);
+
+        /* End of input (EOF): stop the prompt loop instead of reprinting
+         * the prompt forever. Without this, a headless run (forced EOF)
+         * scrolls "> " endlessly and the serial log bloats past 1 MB. */
+        if (len < 0)
+            break;
+
+        /* Add to history (skip empty and duplicate of last) */
+        if (len > 0) {
+            if (history_count == 0 || strcmp(line, history[history_count - 1]) != 0) {
+                if (history_count < HISTORY_SIZE) {
+                    strcpy(history[history_count++], line);
+                } else {
+                    /* Shift up */
+                    for (int i = 0; i < HISTORY_SIZE - 1; i++)
+                        strcpy(history[i], history[i + 1]);
+                    strcpy(history[HISTORY_SIZE - 1], line);
+                }
+            }
+
+            /* Only execute non-empty lines */
+            shell_exec(line);
+        }
     }
 }

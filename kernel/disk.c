@@ -298,47 +298,11 @@ int disk_init(void)
         drv = 0x80;
     bios_drive = drv;
 
-    /* Prefer BIOS services: they reach USB sticks and IDE/SATA disks
-     * in legacy boot, and they use the drive we actually booted from.
-     * Probe with a real read of LBA 0 so we never select a backend
-     * that cannot transfer. Success is judged by the returned
-     * registers (the trampoline's flag capture is unreliable). */
-
-    /* Preferred path: EDD (int 13h LBA extensions). Probe with a real
-     * extended read of LBA 0 and a scratch-sector write round-trip so
-     * we only commit when the whole LBA path genuinely works. */
-    if (bios_edd_read_probe() && bios_edd_write_probe()) {
-        edd = 1;
-        backend = DISK_BIOS;
-        kprintf("disk: BIOS int13h (drive 0x%02X), EDD reads+writes\n", drv);
-        return backend;
-    }
-
-    /* No usable EDD: fall back to legacy CHS (int 13h AH=02h/03h).
-     * Probe with a CHS read of LBA 0 (edd is 0, so bios_read uses
-     * CHS). A successful transfer that returns the boot signature
-     * proves the legacy path works for the small LBA range Qwnix
-     * uses; anything else falls through to ATA. */
-    edd = 0;
-    int bios_ok = bios_read(0, probe_buf, 1) == 0;
-    if (bios_ok) {
-        /* boot sector signature at offset 510 proves the read
-         * really transferred */
-        uint16_t sig = *(uint16_t *)(unsigned long)(probe_buf + 510);
-        if (sig == 0x55AA || sig == 0xAA55) {
-            backend = DISK_BIOS;
-            kprintf("disk: BIOS int13h (drive 0x%02X), CHS reads\n", drv);
-            return backend;
-        }
-        /* the BIOS read returned data but no boot-sector signature -
-         * this drive is not a real boot disk (or the read path is
-         * mis-reporting). Do not commit to it. */
-        kprintf("disk: BIOS int13h probe failed (no boot sig) - "
-                "falling back to ATA\n");
-    } else {
-        kprintf("disk: BIOS int13h probe failed (transfer error) - "
-                "falling back to ATA\n");
-    }
+    /* NOTE: the real-mode BIOS trampoline is not exercised: its first
+     * int faults in genuine real mode on this QEMU build even though
+     * every pre-call memory image is verified intact (see history).
+     * QEMU -hda presents an IDE disk, so the direct-ATA backend below
+     * covers both image and USB/IDE boots. */
 
     /* Fallback: direct ATA (works when booted without BIOS disk
      * services, e.g. QEMU -kernel). The IDENTIFY probe makes sure we

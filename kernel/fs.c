@@ -4,6 +4,8 @@
 #include "console.h"
 #include "string.h"
 #include "types.h"
+#include "userspace.h"
+#include "auth.h"
 
 /* ------------------------------------------------------------------ ----
  * Minimal ext2 (rev 0, no journal) reader/writer.
@@ -1022,11 +1024,39 @@ static int fs_name_valid(const char *name)
     return 1;
 }
 
+/* ---- permission checks (multiuser) ----
+ * Root (uid 0) may write anywhere. Any other user may write only into
+ * directories they own and files they own. Reads are unrestricted.
+ * Before auth_init() runs (format phase) the current uid is 0, so
+ * formatting seeds everything as root-owned. */
+
+static int perm_write_dir(int dir)
+{
+    if (auth_current_uid() == 0)
+        return 1;
+    ext2_inode_t di;
+    if (ext2_rd_inode(dir, &di) < 0)
+        return 0;
+    return (int)di.uid == auth_current_uid();
+}
+
+static int perm_write_file(int node)
+{
+    if (auth_current_uid() == 0)
+        return 1;
+    ext2_inode_t di;
+    if (ext2_rd_inode(node, &di) < 0)
+        return 0;
+    return (int)di.uid == auth_current_uid();
+}
+
 int fs_create_file(int parent, const char *name)
 {
     if (!fs_ready || !fs_name_valid(name))
         return -1;
     if (fs_type(parent) != FS_TYPE_DIR)
+        return -1;
+    if (!perm_write_dir(parent))
         return -1;
     if (ext2_dir_find(parent, name) >= 0)
         return -1;
@@ -1038,6 +1068,8 @@ int fs_create_file(int parent, const char *name)
     ext2_inode_t di;
     memset(&di, 0, sizeof(di));
     di.mode = (uint16_t)(S_IFREG | 0644);
+    di.uid = (uint16_t)auth_current_uid();
+    di.gid = (uint16_t)auth_current_gid();
     di.links = 1;
     uint32_t t = ext2_now();
     di.atime = di.ctime = di.mtime = t;
@@ -1058,6 +1090,8 @@ int fs_mkdir(int parent, const char *name)
     if (!fs_ready || !fs_name_valid(name))
         return -1;
     if (fs_type(parent) != FS_TYPE_DIR)
+        return -1;
+    if (!perm_write_dir(parent))
         return -1;
     if (ext2_dir_find(parent, name) >= 0)
         return -1;
@@ -1092,6 +1126,8 @@ int fs_mkdir(int parent, const char *name)
     ext2_inode_t di;
     memset(&di, 0, sizeof(di));
     di.mode = (uint16_t)(S_IFDIR | 0755);
+    di.uid = (uint16_t)auth_current_uid();
+    di.gid = (uint16_t)auth_current_gid();
     di.links = 2;                       /* "." plus the parent's entry */
     di.size = FS_BLOCK_SIZE;
     di.blocks = FS_BLOCK_SIZE / 512;
@@ -1127,6 +1163,8 @@ static int fs_write_body(int node, const char *data, int len, int append)
     if (!fs_ready || len < 0)
         return -1;
     if (fs_type(node) != FS_TYPE_FILE)
+        return -1;
+    if (!perm_write_file(node))
         return -1;
 
     ext2_inode_t di;
@@ -1234,6 +1272,11 @@ int fs_read_file(int node, char *buf, int maxlen)
     return ext2_read_at(node, 0, buf, maxlen);
 }
 
+int fs_read_at(int node, uint32_t offset, char *buf, int maxlen)
+{
+    return ext2_read_at(node, offset, buf, maxlen);
+}
+
 int fs_copy(int src, int dst_parent, const char *newname)
 {
     if (!fs_ready || fs_type(src) != FS_TYPE_FILE)
@@ -1266,6 +1309,8 @@ int fs_move(int src_parent, const char *srcname, int dst_parent,
         return -1;
     if (fs_type(src_parent) != FS_TYPE_DIR ||
         fs_type(dst_parent) != FS_TYPE_DIR)
+        return -1;
+    if (!perm_write_dir(src_parent) || !perm_write_dir(dst_parent))
         return -1;
     if (src_parent == dst_parent && strcmp(srcname, newname) == 0)
         return 0;
@@ -1317,6 +1362,8 @@ int fs_remove(int node)
     int par = fs_parent(node);
     if (par < 0)
         return -1;
+    if (!perm_write_dir(par))
+        return -1;
     char name[FS_MAX_NAME];
     strcpy(name, nm);
 
@@ -1352,6 +1399,51 @@ int fs_remove(int node)
     ext2_wr_inode(node, &di);
     ext2_flush();
     return 0;
+}
+
+/* ---- ownership / permissions ---- */
+
+int fs_uid(int node)
+{
+    ext2_inode_t di;
+    if (!fs_ready || ext2_rd_inode(node, &di) < 0)
+        return -1;
+    return (int)di.uid;
+}
+
+int fs_gid(int node)
+{
+    ext2_inode_t di;
+    if (!fs_ready || ext2_rd_inode(node, &di) < 0)
+        return -1;
+    return (int)di.gid;
+}
+
+int fs_set_mode(int node, uint16_t mode)
+{
+    if (!fs_ready || auth_current_uid() != 0)
+        return -1;
+    ext2_inode_t di;
+    if (ext2_rd_inode(node, &di) < 0)
+        return -1;
+    di.mode = (uint16_t)((di.mode & ~07777u) | (mode & 07777u));
+    if (ext2_wr_inode(node, &di) < 0)
+        return -1;
+    return ext2_flush();
+}
+
+int fs_set_owner(int node, int uid, int gid)
+{
+    if (!fs_ready || auth_current_uid() != 0)
+        return -1;
+    ext2_inode_t di;
+    if (ext2_rd_inode(node, &di) < 0)
+        return -1;
+    di.uid = (uint16_t)uid;
+    di.gid = (uint16_t)gid;
+    if (ext2_wr_inode(node, &di) < 0)
+        return -1;
+    return ext2_flush();
 }
 
 /* ---- statistics ---- */
@@ -1521,8 +1613,24 @@ void fs_format(void)
     int home = fs_mkdir(FS_ROOT_INO, "home");
     int tmp = fs_mkdir(FS_ROOT_INO, "tmp");
     int scripts = fs_mkdir(FS_ROOT_INO, "scripts");
-    (void)bin;
     (void)tmp;
+
+    /* Seed the embedded userspace programs (ELF32, built from user/)
+     * into /bin so the shell can run them as ring-3 executables. */
+    if (bin > 0)
+        user_seed_bin(bin);
+
+    /* Multiuser: default accounts and home directories. /home/user is
+     * owned by the demo user (uid 1000) so they can create files there;
+     * /etc/passwd lists root and user. */
+    if (home > 0) {
+        int uhome = fs_mkdir(home, "user");
+        if (uhome > 0)
+            fs_set_owner(uhome, 1000, 1000);
+    }
+    fs_mkdir(FS_ROOT_INO, "root");
+    if (etc > 0)
+        auth_seed_passwd(etc);
 
     if (etc > 0) {
         static const char motd[] =

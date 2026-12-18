@@ -83,13 +83,16 @@ int kbd_capslock(void)
     return caps_on;
 }
 
-int kbd_getchar(void)
+/* Non-blocking read of one character from the PS/2 keyboard. Returns -1
+ * when no key byte is pending; otherwise the next decoded character
+ * (modifier presses, key releases and caps-lock toggles are consumed
+ * internally, so at least one real character is returned). */
+int kbd_getchar_nb(void)
 {
-    for (;;) {
-        /* Wait until the controller has a byte */
-        while (!(inb(STATUS_PORT) & STATUS_OUT_FULL))
-            io_pause();
+    if (!(inb(STATUS_PORT) & STATUS_OUT_FULL))
+        return -1;
 
+    for (;;) {
         uint8_t sc = inb(DATA_PORT);
 
         /* Modifier press/release (make 0x2A/0x36/0x1D, break 0xAA/0xB6/0x9D) */
@@ -134,5 +137,15 @@ int kbd_getchar(void)
             c &= 0x1F;
 
         return (int)c;
+    }
+}
+
+int kbd_getchar(void)
+{
+    for (;;) {
+        int c = kbd_getchar_nb();
+        if (c >= 0)
+            return c;
+        io_pause();
     }
 }

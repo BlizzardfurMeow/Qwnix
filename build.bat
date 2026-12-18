@@ -10,6 +10,7 @@ rem (an incomplete install is missing its cc1 backend), fall back to
 rem "zig cc", which also targets bare-metal i386 ELF.
 rem ---------------------------------------------------------------------------
 set "CC=i686-elf-gcc"
+set "TARGET="
 set "CFLAGS=-ffreestanding -fno-builtin -march=i486 -mno-sse -mno-sse2 -mno-mmx -O2 -Wall -Wextra -Iinclude"
 set "LDFLAGS=-nostdlib -T linker.ld"
 
@@ -33,12 +34,56 @@ if errorlevel 1 (
             exit /b 1
         )
     )
-    set "CFLAGS=-target x86-freestanding %CFLAGS%"
-    set "LDFLAGS=-target x86-freestanding %LDFLAGS%"
+    set "TARGET=-target x86-freestanding"
+    rem !TARGET! (delayed expansion) is required inside this block: plain
+    rem %TARGET% expands at parse time, before the set above runs, which
+    rem would leave CFLAGS/LDFLAGS without -target (zig would then target
+    rem the native x86_64 and reject -march=i486).
+    set "CFLAGS=!TARGET! %CFLAGS%"
+    set "LDFLAGS=!TARGET! %LDFLAGS%"
 )
 del "%TEMP%\mu_cc_test.c" "%TEMP%\mu_cc_test.o" >nul 2>&1
 
 echo [info] compiler: %CC%
+
+rem ---------------------------------------------------------------------------
+rem Userspace programs: static ELF32 executables for /bin. Freestanding,
+rem linked at the fixed base 0x100000 by user\linker.ld; the kernel's ELF
+rem loader places segments at their link-time addresses. Built BEFORE the
+rem kernel so kernel\userblobs.asm can incbin them.
+rem ---------------------------------------------------------------------------
+echo [USER] user programs
+set "UFLAGS=%CFLAGS% -Iuser"
+rem %TARGET% must be here too: without it, zig cc links for the NATIVE
+rem Windows target (lld-link / COFF) and rejects the ELF objects.
+set "ULFLAGS=%TARGET% -nostdlib -T user\linker.ld"
+nasm -felf32 -o build\ustart.o user\start.asm
+if errorlevel 1 exit /b 1
+%CC% %UFLAGS% -c user\ulib.c -o build\ulib.o
+if errorlevel 1 (
+    echo [error] user compile failed: user\ulib.c
+    exit /b 1
+)
+for %%p in (hello probe echo cat ls wc grep head tail mkdir rmdir touch rm cp mv uname date df) do (
+    %CC% %UFLAGS% -c user\%%p.c -o build\%%p.o
+    if errorlevel 1 (
+        echo [error] user compile failed: user\%%p.c
+        exit /b 1
+    )
+    %CC% %ULFLAGS% -o build\%%p.elf build\ustart.o build\ulib.o build\%%p.o
+    if errorlevel 1 (
+        echo [error] user link failed: %%p
+        exit /b 1
+    )
+)
+
+rem ---------------------------------------------------------------------------
+rem QEMU's ISA hole: plain stores above 0xA0000 (640 KiB) go to the VGA
+rem / ROM devices, not RAM - so the kernel image, its .bss and the kernel
+rem stack must all stay below 0xA0000. Abort the build if they don't.
+rem ---------------------------------------------------------------------------
+set "OD=objdump"
+if exist "C:\MinGW\bin\objdump.exe" set "OD=C:\MinGW\bin\objdump.exe"
 
 echo [NASM] boot\boot1.asm boot\boot2.asm kernel\entry.asm
 nasm -fbin -o build\boot1.bin boot\boot1.asm
@@ -48,6 +93,10 @@ if errorlevel 1 exit /b 1
 nasm -felf32 -o build\entry.o kernel\entry.asm
 if errorlevel 1 exit /b 1
 nasm -felf32 -o build\disk_bios.o kernel\disk_bios.asm
+if errorlevel 1 exit /b 1
+nasm -felf32 -o build\proc_asm.o kernel\proc_asm.asm
+if errorlevel 1 exit /b 1
+nasm -felf32 -o build\userblobs.o kernel\userblobs.asm
 if errorlevel 1 exit /b 1
 
 echo [CC] kernel sources
@@ -70,15 +119,21 @@ for %%f in (kernel\*.c) do (
 )
 
 echo [LD] kernel
-%CC% %LDFLAGS% -o build\kernel.elf !OBJS! build\entry.o build\disk_bios.o
+%CC% %LDFLAGS% -o build\kernel.elf !OBJS! build\entry.o build\disk_bios.o build\proc_asm.o build\userblobs.o
 if errorlevel 1 exit /b 1
 %OBJCOPY% -O binary build\kernel.elf build\kernel.bin
 if errorlevel 1 exit /b 1
 
 echo [LD] selftest kernel
-%CC% %LDFLAGS% -o build\selftest.elf !STOBJS! build\entry.o build\disk_bios.o
+%CC% %LDFLAGS% -o build\selftest.elf !STOBJS! build\entry.o build\disk_bios.o build\proc_asm.o build\userblobs.o
 if errorlevel 1 exit /b 1
 %OBJCOPY% -O binary build\selftest.elf build\selftest.bin
+if errorlevel 1 exit /b 1
+
+echo [CHK] kernel fits below 0xA0000 (QEMU ISA hole)
+%OD% -t build\kernel.elf > build\symbols.txt
+%OD% -t build\selftest.elf >> build\symbols.txt
+python -I tools\check_layout.py build\symbols.txt
 if errorlevel 1 exit /b 1
 
 echo [IMG] qwnix.img

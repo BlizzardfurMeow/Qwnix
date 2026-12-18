@@ -3,17 +3,19 @@
 #include "fs.h"
 #include "io.h"
 #include "keyboard.h"
+#include "proc.h"
 #include "rtc.h"
 #include "shell.h"
 #include "ata.h"
 #include "string.h"
 #include "types.h"
+#include "auth.h"
 
 static void banner(void)
 {
     kprintf("\n");
     kprintf("================================================\n");
-    kprintf("           Qwnix 0.2  (i686)\n");
+    kprintf("           Qwnix 0.3  (i686)\n");
     kprintf("     a tiny unix-like operating system in C\n");
     kprintf("================================================\n\n");
     kprintf("Type 'help' for a list of commands.\n\n");
@@ -134,11 +136,84 @@ void selftest(void)
            strstr(buf, "lsdir") != NULL && strstr(buf, "moved.txt") != NULL,
            "ls lists entries");
 
+    /* --- ELF32 programs in ring 3: the full path shell -> ELF loader ->
+     * iret -> int 0x81 -> SYS_EXIT. hello proves stdout through shell
+     * redirection (fd 1 -> console target); probe exercises open/write/
+     * read/close/mkdir and argv passing, recording results in a file. --- */
+
+    shell_exec("/bin/hello > /tmp/hello.txt");
+    node = fs_resolve("/tmp/hello.txt", 0);
+    expect(node > 0 && file_text(node, buf, sizeof(buf)) == 19 &&
+           memcmp(buf, "Hello from ring 3!\n", 19) == 0,
+           "ELF program: hello runs in ring 3");
+
+    shell_exec("/bin/probe xyz");
+    node = fs_resolve("/tmp/probe.out", 0);
+    expect(node > 0 && file_text(node, buf, sizeof(buf)) == 26 &&
+           memcmp(buf, "probe-ok\nargv=xyz\nread-ok\n", 26) == 0,
+           "ELF program: syscall round-trip + argv");
+    expect(fs_type(fs_resolve("/tmp/probedir", 0)) == FS_TYPE_DIR,
+           "ELF program: mkdir syscall");
+
+    /* --- multiuser: /etc/passwd, identity, ownership enforcement.
+     * Root may write anywhere; the demo user (uid 1000) only inside
+     * their own home (/home/user, owned by them from format). --- */
+
+    expect(fs_resolve("/etc/passwd", 0) > 0, "multiuser: passwd seeded");
+    expect(auth_user_count() >= 2, "multiuser: users loaded");
+
+    shell_exec("whoami > /tmp/who.txt");
+    node = fs_resolve("/tmp/who.txt", 0);
+    expect(node > 0 && file_text(node, buf, sizeof(buf)) == 5 &&
+           strcmp(buf, "root\n") == 0, "multiuser: whoami root");
+
+    shell_exec("su user");
+    expect(auth_current_uid() == 1000, "multiuser: su switches uid");
+    expect(shell_get_cwd() == fs_resolve("/home/user", 0),
+           "multiuser: su cds to home");
+
+    shell_exec("echo nope > /tmp/nope.txt");
+    expect(fs_resolve("/tmp/nope.txt", 0) < 0,
+           "multiuser: write denied in root-owned dir");
+
+    shell_exec("echo mine > /home/user/mine.txt");
+    node = fs_resolve("/home/user/mine.txt", 0);
+    expect(node > 0 && fs_uid(node) == 1000,
+           "multiuser: file owned by its creator");
+
+    shell_exec("su root");
+    expect(auth_current_uid() == 0, "multiuser: su back to root");
+    shell_exec("rm /home/user/mine.txt");
+    expect(fs_resolve("/home/user/mine.txt", 0) < 0,
+           "multiuser: root overrides ownership");
+    shell_exec("cd /");
+
     /* --- blinking cursor regression: the VGA hardware cursor used to
      * only move on console_clear()/console_cursor(), so it stayed
      * stuck in the corner while output and typed input advanced the
      * internal cursor. console_write() now re-syncs it. --- */
     expect(console_cursor_synced() == 0, "hardware cursor follows output");
+
+    /* --- tab completion: complete the last token against builtins,
+     * /bin programs and cwd entries. 'ec' -> 'echo' (now a /bin program,
+     * unique across all candidate sources); 'cd /tm' -> 'cd /tmp'
+     * (cwd dir). --- */
+    {
+        char comp[64];
+        int clen;
+
+        strcpy(comp, "ec");
+        clen = 2;
+        shell_complete_line(comp, &clen);
+        expect(clen == 4 && strcmp(comp, "echo") == 0,
+               "tab completion: unique builtin");
+
+        strcpy(comp, "cd tm");
+        clen = 5;
+        shell_complete_line(comp, &clen);
+        expect(clen == 6 && strcmp(comp, "cd tmp") == 0,
+               "tab completion: cwd dir");
+    }
 
     int y, mo, d, h, mi, s;
     int rc = rtc_read(&y, &mo, &d, &h, &mi, &s);
@@ -220,12 +295,26 @@ void kmain(void)
 {
     console_init();
     kbd_init();
+
+    /* Process support: GDT (ring-3 segments), IDT (int 0x81 gate),
+     * TSS (kernel stack for ring-3 -> ring-0 transitions), fd table. */
+    proc_gdt_init(kernel_stack_top);
+    proc_idt_init();
+
     fs_init();
+    proc_fd_init();
+
+    /* Multiuser: load /etc/passwd (root until then). */
+    auth_init();
 
     banner();
 
 #ifdef SELFTEST
     selftest();
+    /* Headless run: input is forced to EOF, so the shell loop exits
+     * immediately instead of blocking on the keyboard. */
+    console_input_eof();
+    shell_run();
     for (;;)
         khalt();
 #else

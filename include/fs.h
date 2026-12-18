@@ -50,10 +50,20 @@ int  fs_mkdir(int parent, const char *name);
 int  fs_write_file(int node, const char *data, int len, int append);
 int  fs_append(int node, const char *data, int len);
 int  fs_read_file(int node, char *buf, int maxlen);
+int  fs_read_at(int node, uint32_t offset, char *buf, int maxlen);
 int  fs_copy(int src, int dst_parent, const char *newname);
 int  fs_move(int src_parent, const char *srcname,
              int dst_parent, const char *newname);
 int  fs_remove(int node);
+
+/* --- ownership / permissions (multiuser) ---
+ * Writes are enforced against the current user (auth.h): root (uid 0)
+ * may write anywhere; others only inside directories and files they
+ * own. New files/directories are owned by the current user. */
+int  fs_uid(int node);                      /* owner uid, -1 on error */
+int  fs_gid(int node);                      /* owner gid, -1 on error */
+int  fs_set_mode(int node, uint16_t mode);  /* root only; permission bits */
+int  fs_set_owner(int node, int uid, int gid); /* root only */
 
 /* --- statistics (df) --- */
 int  fs_blocks_used(void);

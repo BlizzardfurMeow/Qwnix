@@ -1,0 +1,117 @@
+; Embedded userspace programs.
+;
+; build.bat (or the Makefile) compiles user/*.c into static ELF32
+; executables in build/ BEFORE this file is assembled; the blobs are
+; then seeded into /bin by fs_format() via kernel/userspace.c. The
+; incbin paths are relative to the project root, which is the nasm
+; working directory in both build systems.
+
+section .rodata
+global blob_hello_start
+global blob_hello_end
+global blob_probe_start
+global blob_probe_end
+global blob_echo_start
+global blob_echo_end
+global blob_cat_start
+global blob_cat_end
+global blob_ls_start
+global blob_ls_end
+global blob_wc_start
+global blob_wc_end
+global blob_grep_start
+global blob_grep_end
+global blob_head_start
+global blob_head_end
+global blob_tail_start
+global blob_tail_end
+global blob_mkdir_start
+global blob_mkdir_end
+global blob_rmdir_start
+global blob_rmdir_end
+global blob_touch_start
+global blob_touch_end
+global blob_rm_start
+global blob_rm_end
+global blob_cp_start
+global blob_cp_end
+global blob_mv_start
+global blob_mv_end
+global blob_uname_start
+global blob_uname_end
+global blob_date_start
+global blob_date_end
+global blob_df_start
+global blob_df_end
+
+blob_hello_start:
+    incbin "build/hello.elf"
+blob_hello_end:
+
+blob_probe_start:
+    incbin "build/probe.elf"
+blob_probe_end:
+
+blob_echo_start:
+    incbin "build/echo.elf"
+blob_echo_end:
+
+blob_cat_start:
+    incbin "build/cat.elf"
+blob_cat_end:
+
+blob_ls_start:
+    incbin "build/ls.elf"
+blob_ls_end:
+
+blob_wc_start:
+    incbin "build/wc.elf"
+blob_wc_end:
+
+blob_grep_start:
+    incbin "build/grep.elf"
+blob_grep_end:
+
+blob_head_start:
+    incbin "build/head.elf"
+blob_head_end:
+
+blob_tail_start:
+    incbin "build/tail.elf"
+blob_tail_end:
+
+blob_mkdir_start:
+    incbin "build/mkdir.elf"
+blob_mkdir_end:
+
+blob_rmdir_start:
+    incbin "build/rmdir.elf"
+blob_rmdir_end:
+
+blob_touch_start:
+    incbin "build/touch.elf"
+blob_touch_end:
+
+blob_rm_start:
+    incbin "build/rm.elf"
+blob_rm_end:
+
+blob_cp_start:
+    incbin "build/cp.elf"
+blob_cp_end:
+
+blob_mv_start:
+    incbin "build/mv.elf"
+blob_mv_end:
+
+blob_uname_start:
+    incbin "build/uname.elf"
+blob_uname_end:
+
+blob_date_start:
+    incbin "build/date.elf"
+blob_date_end:
+
+blob_df_start:
+    incbin "build/df.elf"
+blob_df_end:

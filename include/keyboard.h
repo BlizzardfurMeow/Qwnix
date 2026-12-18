@@ -18,6 +18,11 @@ void kbd_init(void);
 
 int kbd_getchar(void);
 
+/* Non-blocking: returns -1 when no key byte is pending, otherwise the
+ * next decoded character. Used by the console to interleave keyboard
+ * and serial (COM1) input. */
+int kbd_getchar_nb(void);
+
 int kbd_capslock(void);
 
 #endif /* KEYBOARD_H */

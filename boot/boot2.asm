@@ -10,7 +10,16 @@ bits 16
 
 KERNEL_BASE   equ 0x10000
 KERNEL_LBA    equ 4
-KERNEL_SECTS  equ 1020        ; kernel region: LBA 4..1023 (510 KiB)
+KERNEL_SECTS  equ 1020        ; kernel region: LBA 4..1023 (510 KiB).
+                              ; The kernel image is ~557 sectors even with
+                              ; the embedded ELF blobs; mkimage.py enforces
+                              ; the same 1020-sector limit. NEVER grow this
+                              ; window past the first megabyte: the load runs
+                              ; in real mode with A20 still OFF (it is enabled
+                              ; below, after the load), so buffer segments past
+                              ; 0x1000 wrap into low memory - chunk 31 would
+                              ; land on 0x8000 and overwrite this loader
+                              ; mid-load, producing a #UD storm and a hang.
 
 stage2:
     cli
@@ -68,6 +77,19 @@ stage2:
     in al, 0x92
     or al, 0x02
     out 0x92, al
+
+    ; ---- mask all PIC interrupts (IRQ 0..15) ----
+    ; The BIOS leaves the master PIC enabled and IRQ0 (the PIT timer)
+    ; fires ~18 times a second. Once the kernel enables interrupts, every
+    ; timer tick becomes a hardware interrupt the kernel has no handler
+    ; for, and the storm starves everything else (the shell prompt never
+    ; gets to run). Masking here means the kernel only ever sees the
+    ; interrupts it deliberately unmasks. The slave sits behind a masked
+    ; master IRQ2 line, so it stays hidden and its mask needs no unhook.
+    mov al, 0xFF
+    out 0x21, al             ; master PIC: mask all
+    mov al, 0xFF
+    out 0xA1, al             ; slave PIC: mask all
 
     ; ---- load GDT and enter protected mode ----
     lgdt [gdt_ptr]

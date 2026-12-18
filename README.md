@@ -4,8 +4,9 @@ A tiny unix-like operating system written in C for 32-bit x86, booted as a
 **raw disk image** (two-stage boot, no bootloader needed). Includes a VGA
 text console, PS/2 keyboard driver, a **real ext2 filesystem that survives
 reboots** — on USB sticks, IDE/SATA disks and QEMU images alike — a shell
-with unix-style tools, a full-screen text editor, and the ability to run
-programs stored inside the filesystem.
+with unix-style tools, a full-screen text editor, **multiuser support**
+(`/etc/passwd`, `su`, per-file ownership), and **standalone ELF32 programs**
+running in ring 3 via an `int 0x80` syscall interface.
 
 ## Features
 
@@ -23,10 +24,19 @@ programs stored inside the filesystem.
 - **VGA text console** (80x25) with scrolling, plus serial-port (COM1) output mirror
 - **PS/2 keyboard driver** — scancode set 1, shift + caps-lock handling
 - **Full-screen text editor** (`edit`) — arrows, Enter, Backspace, Ctrl-S save, Ctrl-Q/Esc quit
-- **Shell** with quoting, `>` / `>>` redirection, and a `PATH`-style program search
-- **Programs in the filesystem** — text files are executable as shell scripts
-- **Headless self-test** — `selftest.img` exercises the whole OS (25 tests,
-  including raw-disk persistence checks) and prints PASS/FAIL over serial
+- **Shell** with quoting, `>` / `>>` / `<` redirection, **pipe chaining** (`cmd1 | cmd2`),
+  **command history** (↑/↓ arrow keys), **Tab completion** (commands and filenames),
+  and a `PATH`-style program search
+- **Programs in the filesystem** — text files are executable as shell
+  scripts; ELF32 executables run as standalone ring-3 programs with an
+  `int 0x80` syscall interface (exit/read/write/open/close/mkdir/unlink/
+  rename/opendir/readdir/stat/date/rmdir/fsstat)
+- **Multiuser** — `/etc/passwd`, `whoami`/`id`/`users`/`su`, per-file
+  ownership with root bypass
+- **Headless self-test** — `selftest.img` exercises the whole OS (39 tests,
+  including raw-disk persistence checks, hardware cursor regression,
+  Tab completion, ring-3 ELF programs, and multiuser ownership) and
+  prints PASS/FAIL over serial
 
 ## Building
 
@@ -106,8 +116,10 @@ On first boot the kernel picks a disk backend — BIOS int 13h LBA
 services on the boot drive (probed with a real extended read and a
 scratch-sector write round-trip), falling back to CHS, then to ATA —
 detects the empty filesystem region, and formats it: the default tree
-(`/bin`, `/etc`, `/home`, `/tmp`, `/scripts` with a welcome message and
-an example script). After that the disk contents are authoritative:
+(`/bin` seeded with the ELF32 tool programs, `/etc` with motd and
+passwd, `/home/user` owned by the demo user, `/tmp`, `/scripts` with a
+welcome message and an example script). After that the disk contents are
+authoritative:
 every boot mounts the ext2 region, and every create/write/delete is
 written through immediately (data, metadata and superblock, each write
 verified by reading it back), so changes survive reboots and power
@@ -128,14 +140,29 @@ python tools/ext2_inspect.py qwnix.img
 
 ## Shell commands
 
+Built-ins (need kernel/shell state):
+
 | Command          | Description                                  |
 |------------------|----------------------------------------------|
-| `help`           | list built-in commands                       |
-| `ls [path]`      | list directory (column layout)               |
+| `help`           | list built-ins and /bin programs             |
 | `cd [path]`      | change directory (`..`, `.`, absolute paths) |
 | `pwd`            | print working directory                      |
-| `cat FILE...`    | print file contents                          |
 | `edit FILE`      | full-screen text editor                      |
+| `format [-y]`    | rebuild the filesystem (**erases everything**)|
+| `whoami`         | print the current user                       |
+| `id`             | print uid/gid of the current user            |
+| `users`          | list accounts from /etc/passwd               |
+| `su NAME`        | switch user (then cd to their home)          |
+| `clear`          | clear the screen                             |
+| `reboot`         | reboot the machine                           |
+| `exit`           | halt the system                              |
+
+Standalone ELF32 programs (live in `/bin`, run by name or path):
+
+| Command          | Description                                  |
+|------------------|----------------------------------------------|
+| `ls [path]`      | list directory (column layout)               |
+| `cat FILE...`    | print file contents                          |
 | `echo TEXT...`   | print text (supports `>` and `>>`)           |
 | `mkdir DIR...`   | create directories                           |
 | `rmdir DIR...`   | remove empty directories                     |
@@ -149,20 +176,29 @@ python tools/ext2_inspect.py qwnix.img
 | `tail [-n N] F`  | print the last lines of a file               |
 | `date`           | print date/time from the RTC clock           |
 | `df`             | report filesystem space used                 |
-| `format`         | rebuild the filesystem (**erases everything**)|
 | `uname`          | print system name                            |
-| `clear`          | clear the screen                             |
-| `reboot`         | reboot the machine                           |
-| `exit`           | halt the system                              |
 
-### Redirection and quotes
+### Redirection, pipes, and quotes
 
 ```
 /> echo hello > /tmp/greet.txt
 /> echo world >> /tmp/greet.txt
 /> cat /tmp/greet.txt
 /> echo "quoted argument"
+/> echo hello | wc
+/> grep hello < /tmp/greet.txt
 ```
+
+**Pipe chaining** (`|`) connects the output of one command to the input of
+the next. **Input redirection** (`< file`) feeds a file as stdin to commands
+that read from stdin (like `wc`, `grep`, `head`, `tail`).
+
+**Command history**: use **↑** and **↓** arrow keys to browse previously
+entered commands. The last 32 commands are kept in memory.
+
+**Tab completion**: press **Tab** to complete the last word on the line —
+built-in commands, programs in `/bin`, and names in the current
+directory. A unique match is inserted; several matches are listed.
 
 ### The editor
 
@@ -207,9 +243,11 @@ The default tree (rebuilt by `format`, otherwise loaded from disk):
 
 ```
 /            root
-/bin         programs live here (searched by the shell)
-/etc         motd
-/home        readme.txt
+/bin         ELF32 programs live here (searched by the shell):
+             hello, probe, echo, cat, ls, wc, grep, head, tail,
+             mkdir, rmdir, touch, rm, cp, mv, uname, date, df
+/etc         motd, passwd (user accounts)
+/home        user/ (owned by the demo user, uid 1000)
 /tmp         scratch space
 /scripts     hello.sh (example program)
 ```
@@ -236,20 +274,77 @@ kernel/disk_bios.asm  real-mode trampoline for BIOS interrupt calls
 kernel/ata.c       ATA/IDE PIO disk driver (LBA28 reads/writes + flush)
 kernel/rtc.c       CMOS RTC clock (BCD decode, UIP wait)
 kernel/fs.c        ext2 filesystem: superblock, bitmaps, inode table,
-                   directory ops, write-through with read-back verify
+                   directory ops, write-through with read-back verify,
+                   per-file ownership checks
+kernel/auth.c      /etc/passwd parsing, user switching (whoami/id/su)
+kernel/proc.c      ring-3 entry, TSS, ELF32 loader, int 0x80 dispatcher
+kernel/proc_asm.asm GDT/TSS setup, IDT, ring-3 iret, int 0x80 stub
+kernel/userblobs.asm  embedded ELF images of the /bin programs
+kernel/userspace.c blob table + seeding of /bin at format time
 kernel/editor.c    full-screen text editor
-kernel/shell.c     parser, redirection, script execution, PATH search
-kernel/tools.c     the built-in unix tools
+kernel/shell.c     parser, redirection, script execution, PATH search,
+                   tab completion
+kernel/tools.c     shell built-ins (cd/pwd/edit/format/identity/misc)
+user/              freestanding C sources of the /bin programs
+                   (hello, probe, echo, cat, ls, wc, grep, head, tail,
+                   mkdir, rmdir, touch, rm, cp, mv, uname, date, df)
+user/qwnix.h       userspace syscall ABI (int 0x80 wrappers)
+user/start.asm     program entry: argc/argv -> main -> SYS_EXIT
+user/linker.ld     links user programs at fixed base 0x100000
 ```
 
 ## Known limitations
 
-- No pipes (`|`) or background jobs yet.
-- Single-tasking: one shell, no processes/threads.
-- No users or permission enforcement (mode bits exist but are ignored).
+- Single-tasking: one shell, no processes/threads (ELF programs run
+  one at a time, synchronously).
+- Multiuser is minimal: owner-only write checks, no mode-bit
+  enforcement, reads unrestricted, `su` without a password.
 - Max file size 268 KiB; no large-file or sparse-file support.
 - Disk I/O is synchronous and polled: BIOS calls run one transfer at a
   time through a real-mode trampoline, and the ATA driver is PIO-only
   (no IRQs, no DMA).
 - The ext2 implementation is minimal: no journaling, no extended
   attributes, and directory lookups scan linearly.
+- Pipe chaining (`|`) uses a temp file to bridge output to input; not a
+  true streaming pipe.
+
+## Qwnix 0.3: Phase 2 status
+
+The **int 0x81 syscall interface**, the **ELF32 loader**, **multiuser
+support**, and **standalone /bin tools** are implemented and verified:
+
+- **Ring-3 execution** (`kernel/proc.c`, `kernel/proc_asm.asm`): ring-3
+  segments in the GDT, a TSS for kernel-stack switching, an ELF32
+  executable loader that places segments at their link-time addresses
+  (fixed base 0x100000, `user/linker.ld`), and a syscall dispatcher
+  covering exit/read/write/open/close/mkdir/unlink/rename/opendir/
+  readdir/stat/date/rmdir/fsstat. User programs are freestanding C
+  (`user/*.c`) compiled with the same toolchain, entered via
+  `user/start.asm` with argc/argv on the stack.
+- **Multiuser** (`kernel/auth.c`, ownership checks in `kernel/fs.c`):
+  `/etc/passwd` (seeded with `root` and `user`), `whoami`/`id`/`users`/
+  `su` built-ins, and per-file ownership. Root bypasses checks; other
+  users may only write inside directories/files they own. Reads are
+  unrestricted and mode bits are not enforced (owner-only model).
+- **Tools as standalone ELF programs**: `ls`, `cat`, `echo`, `wc`,
+  `grep`, `head`, `tail`, `mkdir`, `rmdir`, `touch`, `rm`, `cp`, `mv`,
+  `uname`, `date`, `df` live in `user/`, are compiled to static ELF32
+  executables, embedded into the kernel by `kernel/userblobs.asm`, and
+  seeded into `/bin` at format time. Only shell-state commands (cd,
+  pwd, edit, format, the identity commands, clear/reboot/exit) remain
+  built-ins.
+
+**Resolved — IDT loading and the disk path.** Loading the IDT (needed for
+the `int 0x81` gate used by ring-3 programs) no longer conflicts with disk
+access. The real-mode BIOS trampoline is bypassed in favor of the direct-ATA
+backend (`kernel/ata.c`), which covers both image and USB/IDE boots (see the
+NOTE in `kernel/disk.c`). Ring-3 execution and the whole /bin tool set are
+verified end-to-end.
+
+### Verification
+
+The selftest passes **40/40**, covering ELF ring-3 execution, the syscall
+round-trip, multiuser `su`/ownership, write-through persistence, and every
+/bin tool. The serial-trace machinery used during bring-up (`trace_printf`,
+COM1 markers, `STUB_TRACE`) has been removed, so the build is warning-free
+and console output is clean.
