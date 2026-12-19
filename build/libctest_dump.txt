@@ -1,0 +1,383 @@
+﻿
+build\libctest.o:     file format elf32-i386
+
+
+Disassembly of section .text:
+
+00000000 <main>:
+   0:	53                   	push   %ebx
+   1:	57                   	push   %edi
+   2:	56                   	push   %esi
+   3:	83 ec 70             	sub    $0x70,%esp
+   6:	6a 0a                	push   $0xa
+   8:	e8 fc ff ff ff       	call   9 <main+0x9>
+   d:	83 c4 04             	add    $0x4,%esp
+  10:	89 c3                	mov    %eax,%ebx
+  12:	85 c0                	test   %eax,%eax
+  14:	0f 84 f6 04 00 00    	je     510 <main+0x510>
+  1a:	f6 c3 07             	test   $0x7,%bl
+  1d:	74 18                	je     37 <main+0x37>
+  1f:	68 81 01 00 00       	push   $0x181
+  24:	68 ee 01 00 00       	push   $0x1ee
+  29:	e8 fc ff ff ff       	call   2a <main+0x2a>
+  2e:	83 c4 08             	add    $0x8,%esp
+  31:	ff 05 00 00 00 00    	incl   0x0
+  37:	6a 0a                	push   $0xa
+  39:	6a 78                	push   $0x78
+  3b:	53                   	push   %ebx
+  3c:	e8 fc ff ff ff       	call   3d <main+0x3d>
+  41:	83 c4 0c             	add    $0xc,%esp
+  44:	c6 43 0a 00          	movb   $0x0,0xa(%ebx)
+  48:	68 0e 00 00 00       	push   $0xe
+  4d:	53                   	push   %ebx
+  4e:	e8 fc ff ff ff       	call   4f <main+0x4f>
+  53:	83 c4 08             	add    $0x8,%esp
+  56:	85 c0                	test   %eax,%eax
+  58:	74 18                	je     72 <main+0x72>
+  5a:	68 49 01 00 00       	push   $0x149
+  5f:	68 ee 01 00 00       	push   $0x1ee
+  64:	e8 fc ff ff ff       	call   65 <main+0x65>
+  69:	83 c4 08             	add    $0x8,%esp
+  6c:	ff 05 00 00 00 00    	incl   0x0
+  72:	68 d0 07 00 00       	push   $0x7d0
+  77:	e8 fc ff ff ff       	call   78 <main+0x78>
+  7c:	83 c4 04             	add    $0x4,%esp
+  7f:	89 c6                	mov    %eax,%esi
+  81:	85 c0                	test   %eax,%eax
+  83:	0f 84 ad 04 00 00    	je     536 <main+0x536>
+  89:	39 de                	cmp    %ebx,%esi
+  8b:	0f 84 c5 04 00 00    	je     556 <main+0x556>
+  91:	53                   	push   %ebx
+  92:	e8 fc ff ff ff       	call   93 <main+0x93>
+  97:	83 c4 04             	add    $0x4,%esp
+  9a:	6a 0a                	push   $0xa
+  9c:	e8 fc ff ff ff       	call   9d <main+0x9d>
+  a1:	83 c4 04             	add    $0x4,%esp
+  a4:	89 c7                	mov    %eax,%edi
+  a6:	39 d8                	cmp    %ebx,%eax
+  a8:	74 18                	je     c2 <main+0xc2>
+  aa:	68 e9 00 00 00       	push   $0xe9
+  af:	68 ee 01 00 00       	push   $0x1ee
+  b4:	e8 fc ff ff ff       	call   b5 <main+0xb5>
+  b9:	83 c4 08             	add    $0x8,%esp
+  bc:	ff 05 00 00 00 00    	incl   0x0
+  c2:	56                   	push   %esi
+  c3:	e8 fc ff ff ff       	call   c4 <main+0xc4>
+  c8:	83 c4 04             	add    $0x4,%esp
+  cb:	57                   	push   %edi
+  cc:	e8 fc ff ff ff       	call   cd <main+0xcd>
+  d1:	83 c4 04             	add    $0x4,%esp
+  d4:	6a 04                	push   $0x4
+  d6:	6a 04                	push   $0x4
+  d8:	e8 fc ff ff ff       	call   d9 <main+0xd9>
+  dd:	83 c4 08             	add    $0x8,%esp
+  e0:	89 c3                	mov    %eax,%ebx
+  e2:	85 c0                	test   %eax,%eax
+  e4:	74 0b                	je     f1 <main+0xf1>
+  e6:	83 3b 00             	cmpl   $0x0,(%ebx)
+  e9:	75 06                	jne    f1 <main+0xf1>
+  eb:	83 7b 0c 00          	cmpl   $0x0,0xc(%ebx)
+  ef:	74 18                	je     109 <main+0x109>
+  f1:	68 69 00 00 00       	push   $0x69
+  f6:	68 ee 01 00 00       	push   $0x1ee
+  fb:	e8 fc ff ff ff       	call   fc <main+0xfc>
+ 100:	83 c4 08             	add    $0x8,%esp
+ 103:	ff 05 00 00 00 00    	incl   0x0
+ 109:	f6 c3 07             	test   $0x7,%bl
+ 10c:	74 18                	je     126 <main+0x126>
+ 10e:	68 92 01 00 00       	push   $0x192
+ 113:	68 ee 01 00 00       	push   $0x1ee
+ 118:	e8 fc ff ff ff       	call   119 <main+0x119>
+ 11d:	83 c4 08             	add    $0x8,%esp
+ 120:	ff 05 00 00 00 00    	incl   0x0
+ 126:	53                   	push   %ebx
+ 127:	e8 fc ff ff ff       	call   128 <main+0x128>
+ 12c:	83 c4 04             	add    $0x4,%esp
+ 12f:	68 00 00 02 00       	push   $0x20000
+ 134:	e8 fc ff ff ff       	call   135 <main+0x135>
+ 139:	83 c4 04             	add    $0x4,%esp
+ 13c:	85 c0                	test   %eax,%eax
+ 13e:	74 18                	je     158 <main+0x158>
+ 140:	68 bb 00 00 00       	push   $0xbb
+ 145:	68 ee 01 00 00       	push   $0x1ee
+ 14a:	e8 fc ff ff ff       	call   14b <main+0x14b>
+ 14f:	83 c4 08             	add    $0x8,%esp
+ 152:	ff 05 00 00 00 00    	incl   0x0
+ 158:	68 82 00 00 00       	push   $0x82
+ 15d:	e8 fc ff ff ff       	call   15e <main+0x15e>
+ 162:	83 c4 04             	add    $0x4,%esp
+ 165:	83 f8 05             	cmp    $0x5,%eax
+ 168:	74 18                	je     182 <main+0x182>
+ 16a:	68 88 00 00 00       	push   $0x88
+ 16f:	68 ee 01 00 00       	push   $0x1ee
+ 174:	e8 fc ff ff ff       	call   175 <main+0x175>
+ 179:	83 c4 08             	add    $0x8,%esp
+ 17c:	ff 05 00 00 00 00    	incl   0x0
+ 182:	68 b7 01 00 00       	push   $0x1b7
+ 187:	68 b7 01 00 00       	push   $0x1b7
+ 18c:	e8 fc ff ff ff       	call   18d <main+0x18d>
+ 191:	83 c4 08             	add    $0x8,%esp
+ 194:	85 c0                	test   %eax,%eax
+ 196:	74 18                	je     1b0 <main+0x1b0>
+ 198:	68 d9 00 00 00       	push   $0xd9
+ 19d:	68 ee 01 00 00       	push   $0x1ee
+ 1a2:	e8 fc ff ff ff       	call   1a3 <main+0x1a3>
+ 1a7:	83 c4 08             	add    $0x8,%esp
+ 1aa:	ff 05 00 00 00 00    	incl   0x0
+ 1b0:	68 a3 01 00 00       	push   $0x1a3
+ 1b5:	68 b7 01 00 00       	push   $0x1b7
+ 1ba:	e8 fc ff ff ff       	call   1bb <main+0x1bb>
+ 1bf:	83 c4 08             	add    $0x8,%esp
+ 1c2:	85 c0                	test   %eax,%eax
+ 1c4:	78 18                	js     1de <main+0x1de>
+ 1c6:	68 3b 00 00 00       	push   $0x3b
+ 1cb:	68 ee 01 00 00       	push   $0x1ee
+ 1d0:	e8 fc ff ff ff       	call   1d1 <main+0x1d1>
+ 1d5:	83 c4 08             	add    $0x8,%esp
+ 1d8:	ff 05 00 00 00 00    	incl   0x0
+ 1de:	6a 03                	push   $0x3
+ 1e0:	68 00 00 00 00       	push   $0x0
+ 1e5:	68 2f 01 00 00       	push   $0x12f
+ 1ea:	e8 fc ff ff ff       	call   1eb <main+0x1eb>
+ 1ef:	83 c4 0c             	add    $0xc,%esp
+ 1f2:	85 c0                	test   %eax,%eax
+ 1f4:	74 18                	je     20e <main+0x20e>
+ 1f6:	68 19 00 00 00       	push   $0x19
+ 1fb:	68 ee 01 00 00       	push   $0x1ee
+ 200:	e8 fc ff ff ff       	call   201 <main+0x201>
+ 205:	83 c4 08             	add    $0x8,%esp
+ 208:	ff 05 00 00 00 00    	incl   0x0
+ 20e:	8d 74 24 10          	lea    0x10(%esp),%esi
+ 212:	68 82 00 00 00       	push   $0x82
+ 217:	56                   	push   %esi
+ 218:	e8 fc ff ff ff       	call   219 <main+0x219>
+ 21d:	83 c4 08             	add    $0x8,%esp
+ 220:	68 69 01 00 00       	push   $0x169
+ 225:	56                   	push   %esi
+ 226:	e8 fc ff ff ff       	call   227 <main+0x227>
+ 22b:	83 c4 08             	add    $0x8,%esp
+ 22e:	68 64 01 00 00       	push   $0x164
+ 233:	56                   	push   %esi
+ 234:	e8 fc ff ff ff       	call   235 <main+0x235>
+ 239:	83 c4 08             	add    $0x8,%esp
+ 23c:	85 c0                	test   %eax,%eax
+ 23e:	74 18                	je     258 <main+0x258>
+ 240:	68 2b 00 00 00       	push   $0x2b
+ 245:	68 ee 01 00 00       	push   $0x1ee
+ 24a:	e8 fc ff ff ff       	call   24b <main+0x24b>
+ 24f:	83 c4 08             	add    $0x8,%esp
+ 252:	ff 05 00 00 00 00    	incl   0x0
+ 258:	6a 20                	push   $0x20
+ 25a:	6a 7a                	push   $0x7a
+ 25c:	56                   	push   %esi
+ 25d:	e8 fc ff ff ff       	call   25e <main+0x25e>
+ 262:	83 c4 0c             	add    $0xc,%esp
+ 265:	6a 04                	push   $0x4
+ 267:	68 15 01 00 00       	push   $0x115
+ 26c:	56                   	push   %esi
+ 26d:	e8 fc ff ff ff       	call   26e <main+0x26e>
+ 272:	83 c4 0c             	add    $0xc,%esp
+ 275:	80 7c 24 10 68       	cmpb   $0x68,0x10(%esp)
+ 27a:	75 07                	jne    283 <main+0x283>
+ 27c:	80 7c 24 11 69       	cmpb   $0x69,0x11(%esp)
+ 281:	74 18                	je     29b <main+0x29b>
+ 283:	68 8f 00 00 00       	push   $0x8f
+ 288:	68 ee 01 00 00       	push   $0x1ee
+ 28d:	e8 fc ff ff ff       	call   28e <main+0x28e>
+ 292:	83 c4 08             	add    $0x8,%esp
+ 295:	ff 05 00 00 00 00    	incl   0x0
+ 29b:	0f b6 44 24 12       	movzbl 0x12(%esp),%eax
+ 2a0:	0a 44 24 13          	or     0x13(%esp),%al
+ 2a4:	74 18                	je     2be <main+0x2be>
+ 2a6:	68 a7 01 00 00       	push   $0x1a7
+ 2ab:	68 ee 01 00 00       	push   $0x1ee
+ 2b0:	e8 fc ff ff ff       	call   2b1 <main+0x2b1>
+ 2b5:	83 c4 08             	add    $0x8,%esp
+ 2b8:	ff 05 00 00 00 00    	incl   0x0
+ 2be:	6a 20                	push   $0x20
+ 2c0:	6a 00                	push   $0x0
+ 2c2:	56                   	push   %esi
+ 2c3:	e8 fc ff ff ff       	call   2c4 <main+0x2c4>
+ 2c8:	83 c4 0c             	add    $0xc,%esp
+ 2cb:	6a 09                	push   $0x9
+ 2cd:	68 3d 01 00 00       	push   $0x13d
+ 2d2:	56                   	push   %esi
+ 2d3:	e8 fc ff ff ff       	call   2d4 <main+0x2d4>
+ 2d8:	83 c4 0c             	add    $0xc,%esp
+ 2db:	68 a0 00 00 00       	push   $0xa0
+ 2e0:	56                   	push   %esi
+ 2e1:	e8 fc ff ff ff       	call   2e2 <main+0x2e2>
+ 2e6:	83 c4 08             	add    $0x8,%esp
+ 2e9:	85 c0                	test   %eax,%eax
+ 2eb:	74 18                	je     305 <main+0x305>
+ 2ed:	68 57 00 00 00       	push   $0x57
+ 2f2:	68 ee 01 00 00       	push   $0x1ee
+ 2f7:	e8 fc ff ff ff       	call   2f8 <main+0x2f8>
+ 2fc:	83 c4 08             	add    $0x8,%esp
+ 2ff:	ff 05 00 00 00 00    	incl   0x0
+ 305:	68 36 01 00 00       	push   $0x136
+ 30a:	e8 fc ff ff ff       	call   30b <main+0x30b>
+ 30f:	83 c4 04             	add    $0x4,%esp
+ 312:	89 c6                	mov    %eax,%esi
+ 314:	85 c0                	test   %eax,%eax
+ 316:	74 12                	je     32a <main+0x32a>
+ 318:	68 36 01 00 00       	push   $0x136
+ 31d:	56                   	push   %esi
+ 31e:	e8 fc ff ff ff       	call   31f <main+0x31f>
+ 323:	83 c4 08             	add    $0x8,%esp
+ 326:	85 c0                	test   %eax,%eax
+ 328:	74 18                	je     342 <main+0x342>
+ 32a:	68 7b 00 00 00       	push   $0x7b
+ 32f:	68 ee 01 00 00       	push   $0x1ee
+ 334:	e8 fc ff ff ff       	call   335 <main+0x335>
+ 339:	83 c4 08             	add    $0x8,%esp
+ 33c:	ff 05 00 00 00 00    	incl   0x0
+ 342:	56                   	push   %esi
+ 343:	e8 fc ff ff ff       	call   344 <main+0x344>
+ 348:	83 c4 04             	add    $0x4,%esp
+ 34b:	6a 6c                	push   $0x6c
+ 34d:	68 82 00 00 00       	push   $0x82
+ 352:	e8 fc ff ff ff       	call   353 <main+0x353>
+ 357:	83 c4 08             	add    $0x8,%esp
+ 35a:	3d 02 00 00 00       	cmp    $0x2,%eax
+ 35f:	74 18                	je     379 <main+0x379>
+ 361:	68 57 01 00 00       	push   $0x157
+ 366:	68 ee 01 00 00       	push   $0x1ee
+ 36b:	e8 fc ff ff ff       	call   36c <main+0x36c>
+ 370:	83 c4 08             	add    $0x8,%esp
+ 373:	ff 05 00 00 00 00    	incl   0x0
+ 379:	6a 7a                	push   $0x7a
+ 37b:	68 82 00 00 00       	push   $0x82
+ 380:	e8 fc ff ff ff       	call   381 <main+0x381>
+ 385:	83 c4 08             	add    $0x8,%esp
+ 388:	85 c0                	test   %eax,%eax
+ 38a:	74 18                	je     3a4 <main+0x3a4>
+ 38c:	68 18 01 00 00       	push   $0x118
+ 391:	68 ee 01 00 00       	push   $0x1ee
+ 396:	e8 fc ff ff ff       	call   397 <main+0x397>
+ 39b:	83 c4 08             	add    $0x8,%esp
+ 39e:	ff 05 00 00 00 00    	incl   0x0
+ 3a4:	c7 04 24 61 62 63 64 	movl   $0x64636261,(%esp)
+ 3ab:	c7 44 24 04 65 66 67 	movl   $0x68676665,0x4(%esp)
+ 3b2:	68 
+ 3b3:	89 e0                	mov    %esp,%eax
+ 3b5:	8d 4c 24 08          	lea    0x8(%esp),%ecx
+ 3b9:	6a 08                	push   $0x8
+ 3bb:	50                   	push   %eax
+ 3bc:	51                   	push   %ecx
+ 3bd:	e8 fc ff ff ff       	call   3be <main+0x3be>
+ 3c2:	83 c4 0c             	add    $0xc,%esp
+ 3c5:	0f b6 44 24 0f       	movzbl 0xf(%esp),%eax
+ 3ca:	3a 44 24 07          	cmp    0x7(%esp),%al
+ 3ce:	75 4c                	jne    41c <main+0x41c>
+ 3d0:	0f b6 44 24 06       	movzbl 0x6(%esp),%eax
+ 3d5:	38 44 24 0e          	cmp    %al,0xe(%esp)
+ 3d9:	75 41                	jne    41c <main+0x41c>
+ 3db:	0f b6 44 24 05       	movzbl 0x5(%esp),%eax
+ 3e0:	38 44 24 0d          	cmp    %al,0xd(%esp)
+ 3e4:	75 36                	jne    41c <main+0x41c>
+ 3e6:	0f b6 44 24 04       	movzbl 0x4(%esp),%eax
+ 3eb:	38 44 24 0c          	cmp    %al,0xc(%esp)
+ 3ef:	75 2b                	jne    41c <main+0x41c>
+ 3f1:	0f b6 44 24 03       	movzbl 0x3(%esp),%eax
+ 3f6:	38 44 24 0b          	cmp    %al,0xb(%esp)
+ 3fa:	75 20                	jne    41c <main+0x41c>
+ 3fc:	0f b6 44 24 02       	movzbl 0x2(%esp),%eax
+ 401:	38 44 24 0a          	cmp    %al,0xa(%esp)
+ 405:	75 15                	jne    41c <main+0x41c>
+ 407:	0f b6 44 24 01       	movzbl 0x1(%esp),%eax
+ 40c:	38 44 24 09          	cmp    %al,0x9(%esp)
+ 410:	75 0a                	jne    41c <main+0x41c>
+ 412:	0f b6 04 24          	movzbl (%esp),%eax
+ 416:	38 44 24 08          	cmp    %al,0x8(%esp)
+ 41a:	74 18                	je     434 <main+0x434>
+ 41c:	68 07 00 00 00       	push   $0x7
+ 421:	68 ee 01 00 00       	push   $0x1ee
+ 426:	e8 fc ff ff ff       	call   427 <main+0x427>
+ 42b:	83 c4 08             	add    $0x8,%esp
+ 42e:	ff 05 00 00 00 00    	incl   0x0
+ 434:	8d 74 24 30          	lea    0x30(%esp),%esi
+ 438:	6a 21                	push   $0x21
+ 43a:	68 ff 00 00 00       	push   $0xff
+ 43f:	68 77 00 00 00       	push   $0x77
+ 444:	6a d6                	push   $0xffffffd6
+ 446:	68 c6 01 00 00       	push   $0x1c6
+ 44b:	56                   	push   %esi
+ 44c:	e8 fc ff ff ff       	call   44d <main+0x44d>
+ 451:	83 c4 18             	add    $0x18,%esp
+ 454:	83 f8 0d             	cmp    $0xd,%eax
+ 457:	75 12                	jne    46b <main+0x46b>
+ 459:	68 d4 01 00 00       	push   $0x1d4
+ 45e:	56                   	push   %esi
+ 45f:	e8 fc ff ff ff       	call   460 <main+0x460>
+ 464:	83 c4 08             	add    $0x8,%esp
+ 467:	85 c0                	test   %eax,%eax
+ 469:	74 18                	je     483 <main+0x483>
+ 46b:	68 27 01 00 00       	push   $0x127
+ 470:	68 ee 01 00 00       	push   $0x1ee
+ 475:	e8 fc ff ff ff       	call   476 <main+0x476>
+ 47a:	83 c4 08             	add    $0x8,%esp
+ 47d:	ff 05 00 00 00 00    	incl   0x0
+ 483:	6a ff                	push   $0xffffffff
+ 485:	68 28 00 00 00       	push   $0x28
+ 48a:	56                   	push   %esi
+ 48b:	e8 fc ff ff ff       	call   48c <main+0x48c>
+ 490:	83 c4 0c             	add    $0xc,%esp
+ 493:	83 f8 0a             	cmp    $0xa,%eax
+ 496:	75 12                	jne    4aa <main+0x4aa>
+ 498:	68 bb 01 00 00       	push   $0x1bb
+ 49d:	56                   	push   %esi
+ 49e:	e8 fc ff ff ff       	call   49f <main+0x49f>
+ 4a3:	83 c4 08             	add    $0x8,%esp
+ 4a6:	85 c0                	test   %eax,%eax
+ 4a8:	74 18                	je     4c2 <main+0x4c2>
+ 4aa:	68 70 01 00 00       	push   $0x170
+ 4af:	68 ee 01 00 00       	push   $0x1ee
+ 4b4:	e8 fc ff ff ff       	call   4b5 <main+0x4b5>
+ 4b9:	83 c4 08             	add    $0x8,%esp
+ 4bc:	ff 05 00 00 00 00    	incl   0x0
+ 4c2:	68 e6 00 00 00       	push   $0xe6
+ 4c7:	6a 07                	push   $0x7
+ 4c9:	68 e2 01 00 00       	push   $0x1e2
+ 4ce:	e8 fc ff ff ff       	call   4cf <main+0x4cf>
+ 4d3:	83 c4 0c             	add    $0xc,%esp
+ 4d6:	6a 0b                	push   $0xb
+ 4d8:	68 f7 01 00 00       	push   $0x1f7
+ 4dd:	e8 fc ff ff ff       	call   4de <main+0x4de>
+ 4e2:	83 c4 08             	add    $0x8,%esp
+ 4e5:	8b 0d 00 00 00 00    	mov    0x0,%ecx
+ 4eb:	85 c9                	test   %ecx,%ecx
+ 4ed:	75 13                	jne    502 <main+0x502>
+ 4ef:	68 09 02 00 00       	push   $0x209
+ 4f4:	e8 fc ff ff ff       	call   4f5 <main+0x4f5>
+ 4f9:	83 c4 04             	add    $0x4,%esp
+ 4fc:	8b 0d 00 00 00 00    	mov    0x0,%ecx
+ 502:	31 c0                	xor    %eax,%eax
+ 504:	85 c9                	test   %ecx,%ecx
+ 506:	0f 95 c0             	setne  %al
+ 509:	83 c4 70             	add    $0x70,%esp
+ 50c:	5e                   	pop    %esi
+ 50d:	5f                   	pop    %edi
+ 50e:	5b                   	pop    %ebx
+ 50f:	c3                   	ret    
+ 510:	68 ab 00 00 00       	push   $0xab
+ 515:	68 ee 01 00 00       	push   $0x1ee
+ 51a:	e8 fc ff ff ff       	call   51b <main+0x51b>
+ 51f:	83 c4 08             	add    $0x8,%esp
+ 522:	ff 05 00 00 00 00    	incl   0x0
+ 528:	f6 c3 07             	test   $0x7,%bl
+ 52b:	0f 85 ee fa ff ff    	jne    1f <main+0x1f>
+ 531:	e9 01 fb ff ff       	jmp    37 <main+0x37>
+ 536:	68 01 01 00 00       	push   $0x101
+ 53b:	68 ee 01 00 00       	push   $0x1ee
+ 540:	e8 fc ff ff ff       	call   541 <main+0x541>
+ 545:	83 c4 08             	add    $0x8,%esp
+ 548:	ff 05 00 00 00 00    	incl   0x0
+ 54e:	39 de                	cmp    %ebx,%esi
+ 550:	0f 85 3b fb ff ff    	jne    91 <main+0x91>
+ 556:	68 47 00 00 00       	push   $0x47
+ 55b:	68 ee 01 00 00       	push   $0x1ee
+ 560:	e8 fc ff ff ff       	call   561 <main+0x561>
+ 565:	83 c4 08             	add    $0x8,%esp
+ 568:	ff 05 00 00 00 00    	incl   0x0
+ 56e:	e9 1e fb ff ff       	jmp    91 <main+0x91>

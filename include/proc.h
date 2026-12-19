@@ -88,27 +88,26 @@ typedef struct {
     uint32_t gid;
 } stat_t;
 
-/* Load the ELF32 program `node` from the filesystem into memory and
- * return its ring-3 entry point, or 0 on failure. Reads headers and
- * segments directly from the filesystem (no whole-file buffer). */
-uint32_t proc_load_elf(int node);
+/* Load the ELF32 program `node` from the filesystem into the physical
+ * task slot at `dest_phys` and return its ring-3 entry point, or 0 on
+ * failure. Reads headers and segments directly from the filesystem
+ * (no whole-file buffer). */
+uint32_t proc_load_elf(int node, uint32_t dest_phys);
 
 /* Kernel stack top, recorded by kernel entry (entry.asm). */
 extern uint32_t kernel_stack_top;
 
-/* Address where proc_enter_ring3 stashed the kernel ESP before the
- * iret into ring 3 (set by proc_asm.asm, valid until the program
- * exits). The self-test reads it to prove the CPU really reached
- * ring 3 - if iret faulted, the frame would still be on the stack. */
-extern uint32_t proc_return_esp;
+/* Point the TSS's esp0 at a task's kernel stack: the CPU loads it on
+ * every ring-3 -> ring-0 transition (syscalls and interrupts from
+ * user code). Called by the scheduler before each switch. */
+void proc_set_kernel_stack(uint32_t esp0);
+
+/* Syscalls run atomically with respect to preemption: the timer tick
+ * checks this and never switches context mid-dispatch. */
+extern int in_syscall;
 
 /* True when the buffer starts with the ELF magic. */
 int proc_is_elf(const char *buf, int len);
-
-/* Run an ELF program loaded at the entry point returned by
- * proc_load_elf(). argc/argv are copied onto the user stack.
- * Returns the program's exit status. */
-int proc_run(uint32_t entry, int argc, char **argv);
 
 /* --- startup (called from kmain) --- */
 void proc_gdt_init(uint32_t kernel_stack_top);

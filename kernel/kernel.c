@@ -10,12 +10,15 @@
 #include "string.h"
 #include "types.h"
 #include "auth.h"
+#include "mm.h"
+#include "sched.h"
+#include "userspace.h"
 
 static void banner(void)
 {
     kprintf("\n");
     kprintf("================================================\n");
-    kprintf("           Qwnix 0.3  (i686)\n");
+    kprintf("           Qwnix 0.4  (i686)\n");
     kprintf("     a tiny unix-like operating system in C\n");
     kprintf("================================================\n\n");
     kprintf("Type 'help' for a list of commands.\n\n");
@@ -46,6 +49,28 @@ static int file_text(int node, char *buf, int max)
     if (n >= 0)
         buf[n] = 0;
     return n;
+}
+
+/* Runs a named seeded program from /bin to completion and returns its
+ * exit status. task_spawn + sched_wait is exactly what the shell's
+ * foreground dispatch does, so this exercises the real task path. */
+static int run_program(const char *name)
+{
+    int node = fs_resolve("/bin", 0);
+    if (node < 0)
+        return -1;
+    int f = fs_resolve(name, node);
+    if (f < 0)
+        return -1;
+
+    char *argv[2];
+    argv[0] = (char *)name;
+    argv[1] = (char *)0;
+    proc_set_cwd(fs_resolve("/", 0));
+    int pid = task_spawn(name, f, 1, argv);
+    if (pid < 0)
+        return -1;
+    return sched_wait(pid);
 }
 
 void selftest(void)
@@ -423,6 +448,96 @@ void selftest(void)
         expect(fs_resolve("/tmp/bad_t", 0) < 0, "cc: syntax error, no output");
     }
 
+    /* --- multitasking: two background spin programs + wait --- */
+    {
+        static const char spin1src[] =
+            "int main() {\n"
+            "    int i;\n"
+            "    i = 0;\n"
+            "    while (i < 200000) { i = i + 1; }\n"
+            "    sys_write(1, \"spin1 done\\n\", 10);\n"
+            "    return 0;\n"
+            "}\n";
+        static const char spin2src[] =
+            "int main() {\n"
+            "    int i;\n"
+            "    i = 0;\n"
+            "    while (i < 200000) { i = i + 1; }\n"
+            "    sys_write(1, \"spin2 done\\n\", 10);\n"
+            "    return 0;\n"
+            "}\n";
+
+        shell_exec("rm /tmp/spin1.c");
+        shell_exec("rm /tmp/spin2.c");
+        shell_exec("rm /tmp/spin1");
+        shell_exec("rm /tmp/spin2");
+
+        int s1 = fs_create_file(fs_resolve("/tmp", 0), "spin1.c");
+        expect(s1 > 0, "mtask: spin1 source created");
+        fs_write_file(s1, spin1src, (int)sizeof(spin1src) - 1, 0);
+        int s2 = fs_create_file(fs_resolve("/tmp", 0), "spin2.c");
+        expect(s2 > 0, "mtask: spin2 source created");
+        fs_write_file(s2, spin2src, (int)sizeof(spin2src) - 1, 0);
+
+        shell_exec("cc -o /tmp/spin1 /tmp/spin1.c");
+        node = fs_resolve("/tmp/spin1", 0);
+        expect(node > 0 && fs_type(node) == FS_TYPE_FILE,
+               "mtask: spin1 compiled");
+        shell_exec("cc -o /tmp/spin2 /tmp/spin2.c");
+        node = fs_resolve("/tmp/spin2", 0);
+        expect(node > 0 && fs_type(node) == FS_TYPE_FILE,
+               "mtask: spin2 compiled");
+
+        shell_exec("/tmp/spin1 &");
+        shell_exec("/tmp/spin2 &");
+        shell_exec("wait");
+
+        expect(sched_ticks() > 0, "mtask: timer ticks advanced");
+
+        /* Verify both programs actually ran: their stdout output went
+         * to the console (fd 1), so we can't check the output file.
+         * Instead, verify the shell is still responsive and tasks
+         * were reaped. */
+        shell_exec("echo alive > /tmp/alive.txt");
+        node = fs_resolve("/tmp/alive.txt", 0);
+        expect(node > 0 && fs_size(node) > 0,
+               "mtask: shell responsive after background jobs");
+
+        expect(!sched_any_active(), "mtask: all tasks reaped after wait");
+    }
+
+    /* --- segfault: a task that dereferences NULL is killed, the shell survives --- */
+    {
+        static const char segsrc[] =
+            "int main() {\n"
+            "    int *p;\n"
+            "    p = 0;\n"
+            "    *p = 42;\n"
+            "    return 0;\n"
+            "}\n";
+
+        shell_exec("rm /tmp/seg.c");
+        shell_exec("rm /tmp/seg");
+        int sg = fs_create_file(fs_resolve("/tmp", 0), "seg.c");
+        expect(sg > 0, "segfault: source created");
+        fs_write_file(sg, segsrc, (int)sizeof(segsrc) - 1, 0);
+        shell_exec("cc -o /tmp/seg /tmp/seg.c");
+        node = fs_resolve("/tmp/seg", 0);
+        expect(node > 0 && fs_type(node) == FS_TYPE_FILE,
+               "segfault: compiled");
+
+        /* Run in foreground: the task faults, the shell survives. */
+        shell_exec("/tmp/seg");
+
+        /* Shell must still be alive: run another command. */
+        shell_exec("echo ok > /tmp/seg_alive.txt");
+        node = fs_resolve("/tmp/seg_alive.txt", 0);
+        expect(node > 0 && fs_size(node) > 0,
+               "segfault: shell survives, next command works");
+
+        expect(!sched_any_active(), "segfault: no lingering tasks");
+    }
+
     /* --- blinking cursor regression: the VGA hardware cursor used to
      * only move on console_clear()/console_cursor(), so it stayed
      * stuck in the corner while output and typed input advanced the
@@ -514,6 +629,20 @@ void selftest(void)
         kprintf("SKIP ata backend: no ATA disk present\n");
     }
 
+    /* --- C library: exercise libc at runtime via a seeded program --- */
+
+    int lrc = run_program("libctest");
+    expect(lrc == 0, "libc: libctest exits 0");
+    expect(sched_last_exit() == 0, "libc: libctest exit status visible");
+    shell_exec("/bin/libctest > /tmp/libcout.txt");
+    node = fs_resolve("/tmp/libcout.txt", 0);
+    expect(node > 0 && file_text(node, buf, sizeof(buf)) > 0 &&
+           strcmp(buf + strlen(buf) - 8, "LIBC OK\n") == 0,
+           "libc: printf output ends in LIBC OK");
+    expect(node > 0 && file_text(node, buf, sizeof(buf)) > 0 &&
+           strstr(buf, "LIBC 7-ok") != (char *)0,
+           "libc: printf formatting to stdout");
+
     /* --- format (must be last: it erases everything) --- */
 
     shell_exec("format -y");
@@ -531,8 +660,8 @@ void kmain(void)
     console_init();
     kbd_init();
 
-    /* Process support: GDT (ring-3 segments), IDT (int 0x81 gate),
-     * TSS (kernel stack for ring-3 -> ring-0 transitions), fd table. */
+    /* Process support: GDT (ring-3 segments + TSS), IDT (int 0x81 gate,
+     * exception vectors, IRQ0 timer), fd table. */
     proc_gdt_init(kernel_stack_top);
     proc_idt_init();
 
@@ -541,6 +670,10 @@ void kmain(void)
 
     /* Multiuser: load /etc/passwd (root until then). */
     auth_init();
+
+    /* Paging + preemptive multitasking (Qwnix 0.4). */
+    mm_init();
+    sched_init();
 
     banner();
 

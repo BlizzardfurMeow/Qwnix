@@ -15,6 +15,7 @@
 #include "string.h"
 #include "types.h"
 #include "auth.h"
+#include "sched.h"
 
 /* The full-screen editor, defined in editor.c */
 int cmd_edit(int argc, char **argv);
@@ -69,6 +70,9 @@ int cmd_help(int argc, char **argv)
             "e.g. /scripts/hello.sh  (or by bare name via /bin, /scripts).\n"
             "Redirection: > truncates a file, >> appends.\n"
             "Quotes: \"words with spaces\" stay one argument.\n"
+            "Background: append '&' to run a program concurrently\n"
+            "(e.g.  cc -o /tmp/slow /tmp/slow.c ; /tmp/slow &).\n"
+            "'jobs' lists running tasks; 'wait' blocks until they finish.\n"
             "The filesystem is disk-backed: files survive reboot.\n"
             "Editor keys: arrows move, Enter new line, Ctrl-S save,\n"
             "Ctrl-Q or Esc quit.\n");
@@ -263,6 +267,35 @@ int cmd_exit(int argc, char **argv)
     return 0;
 }
 
+/* ---------- job control ---------- */
+
+int cmd_jobs(int argc, char **argv)
+{
+    (void)argc;
+    (void)argv;
+    kprintf("  PID  STATE        NAME\n");
+    for (int i = 0; i < MAX_TASKS; i++) {
+        task_t *t = sched_task_at(i);
+        if (!t || t->state == TS_FREE)
+            continue;
+        const char *st =
+            t->state == TS_RUNNING   ? "running"  :
+            t->state == TS_READY     ? "ready"    :
+            t->state == TS_PREEMPTED ? "preempted" :
+            t->state == TS_ZOMBIE    ? "zombie"   : "?";
+        kprintf("%5d  %-12s  %s\n", t->pid, st, t->name);
+    }
+    return 0;
+}
+
+int cmd_wait(int argc, char **argv)
+{
+    (void)argc;
+    (void)argv;
+    sched_wait_all();
+    return 0;
+}
+
 /* ---------- command table ---------- */
 
 const cmd_t builtin_cmds[] = {
@@ -275,6 +308,8 @@ const cmd_t builtin_cmds[] = {
     { "id",     cmd_id,     "print uid/gid of the current user" },
     { "users",  cmd_users,  "list accounts from /etc/passwd" },
     { "su",     cmd_su,     "switch user (asks for the password)" },
+    { "jobs",   cmd_jobs,   "list running tasks" },
+    { "wait",   cmd_wait,   "block until all tasks finish" },
     { "clear",  cmd_clear,  "clear the screen" },
     { "reboot", cmd_reboot, "reboot the machine" },
     { "exit",   cmd_exit,   "halt the system" },

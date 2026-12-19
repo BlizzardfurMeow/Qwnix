@@ -4,6 +4,7 @@
 #include "keyboard.h"
 #include "pipe.h"
 #include "proc.h"
+#include "sched.h"
 #include "string.h"
 #include "types.h"
 
@@ -18,6 +19,7 @@ typedef struct {
     int   redir;          /* -1 none, 0 for '>', 1 for '>>' */
     char *redir_file;     /* target path, NULL if none */
     char *input_file;     /* path for '<' redirection, NULL if none */
+    int   background;     /* trailing '&' token: run as a background task */
 } cmdline_t;
 
 #define ROOT_NODE FS_ROOT_INO
@@ -83,6 +85,7 @@ static int parse_line(char *line, cmdline_t *cmd)
     cmd->redir = -1;
     cmd->redir_file = NULL;
     cmd->input_file = NULL;
+    cmd->background = 0;
 
     while (*p) {
         while (*p == ' ' || *p == '\t')
@@ -143,6 +146,19 @@ static int parse_line(char *line, cmdline_t *cmd)
                 kprintf("sh: syntax error near unexpected token `>'\n");
                 return -1;
             }
+            break;
+        }
+    }
+
+    /* Extract a trailing '&' background token (anywhere, like the
+     * redirection tokens): the command runs as a background task and
+     * the shell returns immediately. */
+    for (int i = 0; i < cmd->argc; i++) {
+        if (strcmp(cmd->argv[i], "&") == 0) {
+            cmd->background = 1;
+            for (int j = i; j + 1 < cmd->argc; j++)
+                cmd->argv[j] = cmd->argv[j + 1];
+            cmd->argc -= 1;
             break;
         }
     }
@@ -231,8 +247,13 @@ static const cmd_t *find_builtin(const char *name)
 static int dispatch(cmdline_t *cmd)
 {
     const cmd_t *b = find_builtin(cmd->argv[0]);
-    if (b)
+    if (b) {
+        if (cmd->background) {
+            kprintf("sh: built-ins cannot run in background\n");
+            return 127;
+        }
         return b->fn(cmd->argc, cmd->argv);
+    }
 
     /* Not a builtin: look for a program in the filesystem */
     int node = fs_resolve(cmd->argv[0], cwd);
@@ -250,25 +271,38 @@ static int dispatch(cmdline_t *cmd)
             return 126;
         }
 
-        /* ELF executables run as standalone programs (ring 3,
+        /* ELF executables run as tasks (ring 3, own address space,
          * int 0x81 syscalls); text files run as shell scripts.
          * Only the first 64 bytes are needed to recognise the ELF
          * magic; the loader itself streams headers and segments
-         * from the filesystem (no whole-file buffer - .bss and the
-         * kernel stack must stay below 0xA0000). */
+         * from the filesystem into the task's memory slot. */
         char magic[64];
         int n = fs_read_file(node, magic, (int)sizeof(magic));
         if (n > 0 && proc_is_elf(magic, n)) {
-            uint32_t entry = proc_load_elf(node);
-            if (entry == 0) {
-                kprintf("sh: %s: cannot load ELF program\n", cmd->argv[0]);
-                return 126;
-            }
             /* Sync the syscall cwd with the shell's */
             proc_set_cwd(cwd);
-            return proc_run(entry, cmd->argc, cmd->argv);
+
+            const char *slash = strrchr(cmd->argv[0], '/');
+            const char *tname = slash ? slash + 1 : cmd->argv[0];
+            int pid = task_spawn(tname, node, cmd->argc, cmd->argv);
+            if (pid < 0) {
+                kprintf("sh: %s: cannot start program\n", cmd->argv[0]);
+                return 126;
+            }
+
+            if (cmd->background)
+                return 0;               /* spawn and move on */
+            /* Foreground: block until the task exits. The timer drives
+             * everything - the tick preempts the shell and runs the task;
+             * redirection stays active because sched_wait is still inside
+             * dispatch (exec_segment resets the target afterwards). */
+            return sched_wait(pid);
         }
 
+        if (cmd->background) {
+            kprintf("sh: scripts cannot run in background\n");
+            return 127;
+        }
         return run_script(node);
     }
 

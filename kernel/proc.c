@@ -1,22 +1,28 @@
 /* Qwnix process support: ELF32 loader + int 0x81 syscall interface.
  *
  * Programs are static ELF32 executables loaded from the filesystem.
- * The kernel builds a GDT with ring-3 segments, an IDT with an
- * int 0x81 gate, and a TSS; loads the program into memory above the
- * kernel; copies argc/argv onto a user stack; and enters it via iret.
+ * The kernel builds a GDT with ring-3 segments, an IDT (syscall gate +
+ * exception gates + the timer tick), and a TSS; loads the program into
+ * its task's physical memory slot (mm.c); the scheduler (sched.c)
+ * builds the user stack and enters the program in ring 3.
  *
  * Syscalls (int 0x81): EAX = number, args in EBX..EDI, result in EAX
- * (negative = -errno). See include/proc.h for the ABI.
+ * (negative = -errno). See include/proc.h for the ABI. Syscalls run
+ * atomically with respect to preemption (in_syscall): the fd table and
+ * filesystem state are shared across tasks.
  *
- * Memory layout (QEMU default 128 MiB, kernel at 0x10000):
- *   0x00100000  user program area (bump allocator)
- *   0x04000000  user stack top / hard limit
+ * Memory layout (QEMU default 128 MiB, kernel identity-mapped at
+ * 0x10000, see mm.c):
+ *   physical pool at 0x01000000 (16 MiB): per-task 256 KiB slots
+ *   virtual 0x00100000: program base (mapped per task)
+ *   virtual 0x00C00000: per-task 16 KiB user stack
  */
 
 #include "proc.h"
 #include "console.h"
 #include "fs.h"
 #include "io.h"
+#include "mm.h"
 #include "rtc.h"
 #include "string.h"
 #include "types.h"
@@ -75,6 +81,49 @@ static char *int_to_str(int v)
 #define SEL_USER_CS   0x20
 #define SEL_USER_DS   0x28
 
+/* The 32-bit TSS (104 bytes). esp0/ss0 are read by the CPU on EVERY
+ * ring-3 -> ring-0 transition (syscalls and interrupts from user code),
+ * so the scheduler points esp0 at the running task's own kernel stack
+ * via proc_set_kernel_stack() before each switch. The old single-task
+ * design used one shared interrupt stack; with per-task kernel stacks
+ * (sched.c) each transition writes onto the stack the task owns. */
+struct tss_desc {
+    uint32_t link;        /* 0: unused (no task chaining) */
+    uint32_t esp0;        /* 4: kernel stack pointer for this task */
+    uint32_t ss0;         /* 8: kernel stack segment */
+    uint32_t esp1, ss1;   /* 12, 16: unused */
+    uint32_t esp2, ss2;   /* 20, 24: unused */
+    uint32_t cr3;         /* 28 */
+    uint32_t eip;         /* 32 */
+    uint32_t eflags;      /* 36 */
+    uint32_t eax;         /* 40 */
+    uint32_t ecx;         /* 44 */
+    uint32_t edx;         /* 48 */
+    uint32_t ebx;         /* 52 */
+    uint32_t esp;         /* 56 */
+    uint32_t ebp;         /* 60 */
+    uint32_t esi;         /* 64 */
+    uint32_t edi;         /* 68 */
+    uint16_t es, cs, ss, ds, fs, gs;  /* 72..81 */
+    uint16_t ldt;         /* 82 */
+    uint16_t reserved;    /* 84: must be zero */
+    uint16_t reserved2;   /* 86 */
+    uint16_t reserved3;   /* 88 */
+    uint16_t reserved4;   /* 90 */
+    uint16_t reserved5;   /* 92 */
+    uint16_t reserved6;   /* 94 */
+    uint16_t reserved7;   /* 96 */
+    uint16_t reserved8;   /* 98 */
+    uint32_t iomap_base;  /* 100: I/O bitmap offset; 0 = no bitmap */
+} __attribute__((packed));
+
+static struct tss_desc tss_data;
+
+void proc_set_kernel_stack(uint32_t esp0)
+{
+    tss_data.esp0 = esp0;
+}
+
 struct gdt_desc {
     uint16_t limit_low;
     uint16_t base_low;
@@ -108,8 +157,6 @@ static void gdt_set(int idx, uint32_t base, uint32_t limit,
 
 void proc_gdt_init(uint32_t kernel_stack_top)
 {
-    (void)kernel_stack_top;   /* reserved: the TSS uses a dedicated
-                               * interrupt stack (see below) */
     memset(gdt, 0, sizeof(gdt));
 
     /* 0x08: ring-0 32-bit code, base 0, limit 4 GiB */
@@ -127,52 +174,13 @@ void proc_gdt_init(uint32_t kernel_stack_top)
      * reads the I/O-map base at offset 100 on every privilege change, so
      * the segment limit must cover it (limit = 103). No I/O bitmap is used
      * (user programs do no port I/O), so iomap_base = 0 marks "no map".
-     * Type 0x89 = present, DPL0, 32-bit available TSS. */
-    static struct {
-        uint32_t link;        /* 0: unused (no task chaining) */
-        uint32_t esp0;        /* 4: kernel stack pointer */
-        uint32_t ss0;         /* 8: kernel stack segment */
-        uint32_t esp1, ss1;   /* 12, 16: unused */
-        uint32_t esp2, ss2;   /* 20, 24: unused */
-        uint32_t cr3;         /* 28 */
-        uint32_t eip;         /* 32 */
-        uint32_t eflags;      /* 36 */
-        uint32_t eax;         /* 40 */
-        uint32_t ecx;         /* 44 */
-        uint32_t edx;         /* 48 */
-        uint32_t ebx;         /* 52 */
-        uint32_t esp;         /* 56 */
-        uint32_t ebp;         /* 60 */
-        uint32_t esi;         /* 64 */
-        uint32_t edi;         /* 68 */
-        uint16_t es, cs, ss, ds, fs, gs;  /* 72..81 */
-        uint16_t ldt;         /* 82 */
-        uint16_t reserved;    /* 84: must be zero */
-        uint16_t reserved2;   /* 86 */
-        uint16_t reserved3;   /* 88 */
-        uint16_t reserved4;   /* 90 */
-        uint16_t reserved5;   /* 92 */
-        uint16_t reserved6;   /* 94 */
-        uint16_t reserved7;   /* 96 */
-        uint16_t reserved8;   /* 98 */
-        uint32_t iomap_base;  /* 100: I/O bitmap offset; 0 = no bitmap */
-    } __attribute__((packed)) tss_data;
-
-    /* The CPU pushes SS/ESP/EFLAGS/CS/EIP onto the kernel stack (from TSS
-     * esp0/ss0) on EVERY ring-3 -> ring-0 transition, and the syscall stub
-     * pushes 12 more registers below that. If esp0 pointed at the live
-     * kernel stack top, those writes clobber the live frames (kmain's
-     * return address and proc_enter_ring3's saved EBP/return address),
-     * corrupting the stack on return. A dedicated interrupt stack keeps
-     * all transition writes isolated from the live kernel stack.
-     * The stub's 12 pushes + dispatch frame need well under 1 KiB; 8 KiB
-     * is ample, and .bss still ends below the 0xA0000 ISA hole. */
-    static uint8_t irq_stack[8192] __attribute__((aligned(16)));
-
+     * Type 0x89 = present, DPL0, 32-bit available TSS. The file-scope
+     * tss_data is the single shared TSS; the scheduler points esp0 at the
+     * running task's own kernel stack via proc_set_kernel_stack() before
+     * each switch (sched.c). */
     memset(&tss_data, 0, sizeof(tss_data));
-    tss_data.esp0  = (uint32_t)(irq_stack + sizeof(irq_stack));
-    tss_data.ss0   = SEL_KERNEL_DS;
-    /* 0x89 = present, DPL0, type 9 (32-bit available TSS). */
+    tss_data.esp0 = kernel_stack_top;
+    tss_data.ss0  = SEL_KERNEL_DS;
     gdt_set(6, (uint32_t)&tss_data, sizeof(tss_data) - 1, 0x89, 0x00);
 
     lgdt_load();
@@ -190,9 +198,16 @@ void proc_gdt_init(uint32_t kernel_stack_top)
 /* ------------------------------------------------------------------ */
 
 extern void idt_stub_0x80(void);
+extern void idt_stub_irq0(void);
+extern uint32_t exc_stub_table[32];   /* exception stub addresses (proc_asm.asm) */
 
 int syscall_dispatch(int eax, int ebx, int ecx, int edx,
                      int esi, int edi);
+
+/* Syscalls run atomically with respect to preemption: the timer tick
+ * checks this counter and never switches context mid-dispatch (the
+ * fd table and filesystem state are shared across tasks). */
+int in_syscall = 0;
 
 extern uint8_t qwnix_idt[];   /* pre-built IDT from proc_asm.asm */
 
@@ -204,26 +219,39 @@ static inline void lidt_load_static(void)
     __asm__ volatile ("lidt %0" : : "m"(p));
 }
 
-void proc_idt_init(void)
+/* Install one 32-bit interrupt gate. Layout:
+ *   [0:2] offset_low, [2:4] selector, [4] zero, [5] flags, [6:8] offset_high */
+static void idt_gate(int vec, uint32_t handler, int dpl)
 {
-    /* Patch the static IDT's syscall gate with the real handler address
-     * (idt_stub_0x80 is above 64 KiB, so nasm cannot emit the 16-bit
-     * relocation), then load IDTR so ring-3 programs can raise the
-     * syscall interrupt. The vector is 0x81, not 0x80: Intel reserves
-     * 0x80 for the double-fault exception, and QEMU's TCG decodes
-     * int 0x80 as a far call that corrupts the stack. */
-    uint32_t handler = (uint32_t)idt_stub_0x80;
-    uint8_t *gate = qwnix_idt + SYSCALL_VEC * 8;
-    /* 32-bit interrupt gate layout:
-     *   [0:2] offset_low, [2:4] selector, [4] zero, [5] flags, [6:8] offset_high */
+    uint8_t *gate = qwnix_idt + vec * 8;
     gate[0] = (uint8_t)(handler & 0xFF);
     gate[1] = (uint8_t)((handler >> 8) & 0xFF);
     gate[2] = 0x08;                    /* SEL_KERNEL_CS */
     gate[3] = 0x00;
     gate[4] = 0;                       /* zero byte (must be 0) */
-    gate[5] = 0x80 | (3 << 5) | 0x0E;  /* present | DPL3 | 32-bit interrupt gate */
+    gate[5] = (uint8_t)(0x80 | (dpl << 5) | 0x0E);  /* present | DPL | 32-bit gate */
     gate[6] = (uint8_t)((handler >> 16) & 0xFF);
     gate[7] = 0;
+}
+
+void proc_idt_init(void)
+{
+    /* Patch the static IDT with the real handler addresses (the stubs
+     * are above 64 KiB, so nasm cannot emit the split-offset relocation
+     * directly), then load IDTR.
+     *
+     * - vector 0x81: the ring-3 syscall gate (DPL 3 - a software
+     *   interrupt from ring 3 must match the gate's DPL). 0x81, not
+     *   0x80: Intel reserves 0x80 for the double-fault exception, and
+     *   QEMU's TCG decodes int 0x80 as a far call that corrupts the
+     *   stack before the gate is dispatched.
+     * - vectors 0..31: CPU exceptions (hardware raises them regardless
+     *   of the gate's DPL). exc_handler kills a faulting task or halts.
+     * - vector 0x20: the PIT timer (IRQ0) - the preemptive tick. */
+    idt_gate(SYSCALL_VEC, (uint32_t)idt_stub_0x80, 3);
+    for (int v = 0; v < 32; v++)
+        idt_gate(v, exc_stub_table[v], 0);
+    idt_gate(0x20, (uint32_t)idt_stub_irq0, 0);
 
     lidt_load_static();
 }
@@ -595,25 +623,29 @@ int syscall_dispatch(int eax, int ebx, int ecx, int edx,
 {
     (void)esi;
     (void)edi;
+    in_syscall++;   /* the tick handler never preempts mid-syscall */
+    int rc;
     switch (eax) {
-    case SYS_EXIT:    return sys_exit(ebx);
-    case SYS_READ:    return sys_read(ebx, (char *)ecx, edx);
-    case SYS_WRITE:   return sys_write(ebx, (char *)ecx, edx);
-    case SYS_OPEN:    return sys_open((const char *)ebx, ecx);
-    case SYS_CLOSE:   return sys_close(ebx);
-    case SYS_MKDIR:   return sys_mkdir((const char *)ebx);
-    case SYS_UNLINK:  return sys_unlink((const char *)ebx);
-    case SYS_RENAME:  return sys_rename((const char *)ebx, (const char *)ecx);
-    case SYS_OPENDIR: return sys_opendir((const char *)ebx);
-    case SYS_READDIR: return sys_readdir(ebx, (char *)ecx, edx);
-    case SYS_STAT:    return sys_stat((const char *)ebx, (stat_t *)ecx);
-    case SYS_DATE:    return sys_date((char *)ebx, ecx);
-    case SYS_RMDIR:   return sys_rmdir((const char *)ebx);
-    case SYS_FSSTAT:  return sys_fsstat((int *)ecx);
-    case SYS_CHMOD:   return sys_chmod((const char *)ebx, ecx);
-    case SYS_CHOWN:   return sys_chown((const char *)ebx, ecx, edx);
-    default:          return -EINVAL;
+    case SYS_EXIT:    rc = sys_exit(ebx);              break;
+    case SYS_READ:    rc = sys_read(ebx, (char *)ecx, edx); break;
+    case SYS_WRITE:   rc = sys_write(ebx, (char *)ecx, edx); break;
+    case SYS_OPEN:    rc = sys_open((const char *)ebx, ecx); break;
+    case SYS_CLOSE:   rc = sys_close(ebx);             break;
+    case SYS_MKDIR:   rc = sys_mkdir((const char *)ebx); break;
+    case SYS_UNLINK:  rc = sys_unlink((const char *)ebx); break;
+    case SYS_RENAME:  rc = sys_rename((const char *)ebx, (const char *)ecx); break;
+    case SYS_OPENDIR: rc = sys_opendir((const char *)ebx); break;
+    case SYS_READDIR: rc = sys_readdir(ebx, (char *)ecx, edx); break;
+    case SYS_STAT:    rc = sys_stat((const char *)ebx, (stat_t *)ecx); break;
+    case SYS_DATE:    rc = sys_date((char *)ebx, ecx); break;
+    case SYS_RMDIR:   rc = sys_rmdir((const char *)ebx); break;
+    case SYS_FSSTAT:  rc = sys_fsstat((int *)ecx);     break;
+    case SYS_CHMOD:   rc = sys_chmod((const char *)ebx, ecx); break;
+    case SYS_CHOWN:   rc = sys_chown((const char *)ebx, ecx, edx); break;
+    default:          rc = -EINVAL;                    break;
     }
+    in_syscall--;
+    return rc;
 }
 
 /* ------------------------------------------------------------------ */
@@ -622,15 +654,11 @@ int syscall_dispatch(int eax, int ebx, int ecx, int edx,
 
 #define PT_LOAD 1
 
-#define USER_AREA_BASE   0x00100000u   /* 1 MiB: above kernel + buffers */
-#define USER_AREA_LIMIT  0x04000000u   /* 64 MiB hard limit */
-
 /* ELF loader limits. Headers and segments are read straight from the
- * filesystem into small stack buffers / user memory, so the kernel
- * needs no whole-file image buffer (that once pushed .bss - and the
- * kernel stack itself - above 0xA0000, into QEMU's ISA hole). */
+ * filesystem into small stack buffers / the task's physical slot, so
+ * the kernel needs no whole-file image buffer (that once pushed .bss -
+ * and the kernel stack itself - above 0xA0000, into QEMU's ISA hole). */
 #define ELF_MAX_PHDRS    16            /* program-header table cap */
-#define ELF_MAX_SEG_SIZE (1024u * 1024u)  /* per-segment sanity cap */
 
 int proc_is_elf(const char *buf, int len)
 {
@@ -669,7 +697,14 @@ struct elf32_phdr {
     uint32_t p_align;
 } __attribute__((packed));
 
-uint32_t proc_load_elf(int node)
+/* Load the ELF32 program `node` into the physical task slot starting
+ * at `dest_phys` and return its entry point, or 0 on failure. Segments
+ * are placed at dest_phys + (p_vaddr - USER_VBASE): programs are linked
+ * at the fixed base USER_VBASE (user/linker.ld), and the task's page
+ * directory maps that virtual range onto the slot, so the program runs
+ * unmodified. Writing goes through the kernel's identity map of the
+ * pool (mm.c), so dest_phys is directly dereferenceable here. */
+uint32_t proc_load_elf(int node, uint32_t dest_phys)
 {
     struct elf32_ehdr eh;
     struct elf32_phdr ph[ELF_MAX_PHDRS];
@@ -699,20 +734,20 @@ uint32_t proc_load_elf(int node)
     for (int i = 0; i < eh.e_phnum; i++) {
         if (ph[i].p_type != PT_LOAD)
             continue;
-        if (ph[i].p_memsz == 0 || ph[i].p_memsz > ELF_MAX_SEG_SIZE)
+        if (ph[i].p_memsz == 0)
             return 0;
 
-        /* Place each segment at its LINK-TIME address (p_vaddr), not
-         * at a bumped allocation: the program's own absolute references
-         * - the entry point, string/data pointers - were baked in at
-         * link time and are only valid where the linker put them.
-         * Qwnix programs are linked at USER_AREA_BASE by user/linker.ld
-         * (ET_EXEC, fixed base), so p_vaddr lands in the user area and
-         * runs back-to-back programs simply reuse the same space. */
-        uint32_t dest = ph[i].p_vaddr;
-        if (dest < USER_AREA_BASE || dest + ph[i].p_memsz > USER_AREA_LIMIT)
-            return 0;   /* not linked for the user area */
+        /* Place each segment at its LINK-TIME offset within the slot:
+         * the program's own absolute references - the entry point,
+         * string/data pointers - were baked in at link time against
+         * the fixed base USER_VBASE, and the task's page directory
+         * maps that virtual range onto the slot. */
+        uint32_t off = ph[i].p_vaddr - USER_VBASE;
+        if (ph[i].p_vaddr < USER_VBASE ||
+            off + ph[i].p_memsz > SLOT_PAGES * PAGE_SIZE)
+            return 0;   /* not linked for the task slot */
 
+        uint32_t dest = dest_phys + off;
         if (ph[i].p_filesz > 0) {
             int got = fs_read_at(node, ph[i].p_offset,
                                  (char *)dest, (int)ph[i].p_filesz);
@@ -727,57 +762,4 @@ uint32_t proc_load_elf(int node)
     return eh.e_entry;
 }
 
-/* ------------------------------------------------------------------ */
-/* Ring-3 entry                                                        */
-/* ------------------------------------------------------------------ */
 
-extern void proc_enter_ring3(uint32_t entry, uint32_t esp);
-
-/* Build the user stack: argc at the bottom, then argv pointers, then
- * the argument strings. ESP points at argc. */
-static uint32_t build_user_stack(int argc, char **argv)
-{
-    uint32_t stack_top = USER_AREA_LIMIT - 0x1000;
-
-    /* total = argc slot + argv pointer slots + argv[argc] terminator
-     * slot + argument strings (each + NUL). The +1 terminator slot is
-     * required: argv_area[argc] = 0 is written after the strings are
-     * copied, and without the slot it would clobber argv[0]'s first
-     * bytes. */
-    int total = 4;
-    for (int i = 0; i < argc; i++)
-        total += 4 + strlen(argv[i]) + 1;
-    total += 4;
-
-    uint32_t sp = (stack_top - total) & ~3u;
-    memset((void *)sp, 0, (uint32_t)total);
-
-    uint32_t *argv_area = (uint32_t *)(sp + 4);
-    uint32_t str_area = sp + 4 + (argc + 1) * 4;
-
-    for (int i = 0; i < argc; i++) {
-        argv_area[i] = str_area;
-        int nlen = strlen(argv[i]);
-        memcpy((void *)str_area, argv[i], nlen);
-        str_area += nlen + 1;
-    }
-    argv_area[argc] = 0;
-
-    *(uint32_t *)sp = (uint32_t)argc;
-    return sp;
-}
-
-int proc_run(uint32_t entry, int argc, char **argv)
-{
-    if (entry == 0)
-        return 1;
-
-    proc_exited = 0;
-    proc_exit_code = 0;
-
-    uint32_t usp = build_user_stack(argc, argv);
-    proc_enter_ring3(entry, usp);
-
-    /* Reached after the program exits via SYS_EXIT */
-    return proc_exit_code;
-}

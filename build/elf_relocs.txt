@@ -1,0 +1,3 @@
+﻿
+build\libctest.elf:     file format elf32-i386
+

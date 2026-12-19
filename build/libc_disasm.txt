@@ -1,0 +1,1255 @@
+﻿
+build\libc.o:     file format elf32-i386
+
+
+Disassembly of section .text:
+
+00000000 <malloc>:
+   0:	55                   	push   %ebp
+   1:	53                   	push   %ebx
+   2:	57                   	push   %edi
+   3:	56                   	push   %esi
+   4:	8b 4c 24 14          	mov    0x14(%esp),%ecx
+   8:	31 c0                	xor    %eax,%eax
+   a:	85 c9                	test   %ecx,%ecx
+   c:	0f 8e a3 00 00 00    	jle    b5 <malloc+0xb5>
+  12:	80 3d 00 00 00 00 00 	cmpb   $0x0,0x0
+  19:	75 1b                	jne    36 <malloc+0x36>
+  1b:	c7 05 10 00 00 00 f8 	movl   $0xfff8,0x10
+  22:	ff 00 00 
+  25:	c7 05 14 00 00 00 00 	movl   $0x0,0x14
+  2c:	00 00 00 
+  2f:	c6 05 00 00 00 00 01 	movb   $0x1,0x0
+  36:	83 c1 07             	add    $0x7,%ecx
+  39:	83 e1 f8             	and    $0xfffffff8,%ecx
+  3c:	8d 91 18 00 00 00    	lea    0x18(%ecx),%edx
+  42:	81 fa 10 00 01 00    	cmp    $0x10010,%edx
+  48:	77 6b                	ja     b5 <malloc+0xb5>
+  4a:	83 3d 14 00 00 00 00 	cmpl   $0x0,0x14
+  51:	8b 35 10 00 00 00    	mov    0x10,%esi
+  57:	75 10                	jne    69 <malloc+0x69>
+  59:	39 ce                	cmp    %ecx,%esi
+  5b:	72 0c                	jb     69 <malloc+0x69>
+  5d:	bf 10 00 00 00       	mov    $0x10,%edi
+  62:	b8 18 00 00 00       	mov    $0x18,%eax
+  67:	eb 2e                	jmp    97 <malloc+0x97>
+  69:	bf 10 00 00 00       	mov    $0x10,%edi
+  6e:	90                   	nop
+  6f:	90                   	nop
+  70:	8d 14 3e             	lea    (%esi,%edi,1),%edx
+  73:	8d 54 11 10          	lea    0x10(%ecx,%edx,1),%edx
+  77:	81 fa 10 00 01 00    	cmp    $0x10010,%edx
+  7d:	77 36                	ja     b5 <malloc+0xb5>
+  7f:	89 fb                	mov    %edi,%ebx
+  81:	89 f5                	mov    %esi,%ebp
+  83:	8d 7c 3e 08          	lea    0x8(%esi,%edi,1),%edi
+  87:	83 7f 04 00          	cmpl   $0x0,0x4(%edi)
+  8b:	8b 37                	mov    (%edi),%esi
+  8d:	75 e1                	jne    70 <malloc+0x70>
+  8f:	39 ce                	cmp    %ecx,%esi
+  91:	72 dd                	jb     70 <malloc+0x70>
+  93:	8d 44 1d 10          	lea    0x10(%ebp,%ebx,1),%eax
+  97:	8d 59 10             	lea    0x10(%ecx),%ebx
+  9a:	39 de                	cmp    %ebx,%esi
+  9c:	72 10                	jb     ae <malloc+0xae>
+  9e:	29 ce                	sub    %ecx,%esi
+  a0:	83 c6 f8             	add    $0xfffffff8,%esi
+  a3:	89 32                	mov    %esi,(%edx)
+  a5:	c7 42 04 00 00 00 00 	movl   $0x0,0x4(%edx)
+  ac:	89 0f                	mov    %ecx,(%edi)
+  ae:	c7 47 04 01 00 00 00 	movl   $0x1,0x4(%edi)
+  b5:	5e                   	pop    %esi
+  b6:	5f                   	pop    %edi
+  b7:	5b                   	pop    %ebx
+  b8:	5d                   	pop    %ebp
+  b9:	c3                   	ret    
+  ba:	90                   	nop
+  bb:	90                   	nop
+  bc:	90                   	nop
+  bd:	90                   	nop
+  be:	90                   	nop
+  bf:	90                   	nop
+
+000000c0 <free>:
+  c0:	56                   	push   %esi
+  c1:	8b 44 24 08          	mov    0x8(%esp),%eax
+  c5:	85 c0                	test   %eax,%eax
+  c7:	74 3a                	je     103 <free+0x43>
+  c9:	f6 05 00 00 00 00 01 	testb  $0x1,0x0
+  d0:	74 31                	je     103 <free+0x43>
+  d2:	8d 48 f8             	lea    -0x8(%eax),%ecx
+  d5:	81 f9 10 00 00 00    	cmp    $0x10,%ecx
+  db:	72 26                	jb     103 <free+0x43>
+  dd:	81 f9 10 00 01 00    	cmp    $0x10010,%ecx
+  e3:	73 1e                	jae    103 <free+0x43>
+  e5:	c7 40 fc 00 00 00 00 	movl   $0x0,-0x4(%eax)
+  ec:	8b 50 f8             	mov    -0x8(%eax),%edx
+  ef:	8d 74 10 08          	lea    0x8(%eax,%edx,1),%esi
+  f3:	81 fe 10 00 01 00    	cmp    $0x10010,%esi
+  f9:	77 08                	ja     103 <free+0x43>
+  fb:	01 d0                	add    %edx,%eax
+  fd:	83 78 04 00          	cmpl   $0x0,0x4(%eax)
+ 101:	74 02                	je     105 <free+0x45>
+ 103:	5e                   	pop    %esi
+ 104:	c3                   	ret    
+ 105:	8b 00                	mov    (%eax),%eax
+ 107:	8d 44 02 08          	lea    0x8(%edx,%eax,1),%eax
+ 10b:	89 01                	mov    %eax,(%ecx)
+ 10d:	5e                   	pop    %esi
+ 10e:	c3                   	ret    
+ 10f:	90                   	nop
+
+00000110 <calloc>:
+ 110:	55                   	push   %ebp
+ 111:	53                   	push   %ebx
+ 112:	57                   	push   %edi
+ 113:	56                   	push   %esi
+ 114:	50                   	push   %eax
+ 115:	8b 6c 24 1c          	mov    0x1c(%esp),%ebp
+ 119:	0f af 6c 24 18       	imul   0x18(%esp),%ebp
+ 11e:	31 c0                	xor    %eax,%eax
+ 120:	85 ed                	test   %ebp,%ebp
+ 122:	0f 8e f3 00 00 00    	jle    21b <calloc+0x10b>
+ 128:	80 3d 00 00 00 00 00 	cmpb   $0x0,0x0
+ 12f:	75 1b                	jne    14c <calloc+0x3c>
+ 131:	c7 05 10 00 00 00 f8 	movl   $0xfff8,0x10
+ 138:	ff 00 00 
+ 13b:	c7 05 14 00 00 00 00 	movl   $0x0,0x14
+ 142:	00 00 00 
+ 145:	c6 05 00 00 00 00 01 	movb   $0x1,0x0
+ 14c:	8d 55 07             	lea    0x7(%ebp),%edx
+ 14f:	83 e2 f8             	and    $0xfffffff8,%edx
+ 152:	8d b2 18 00 00 00    	lea    0x18(%edx),%esi
+ 158:	81 fe 10 00 01 00    	cmp    $0x10010,%esi
+ 15e:	0f 87 b7 00 00 00    	ja     21b <calloc+0x10b>
+ 164:	83 3d 14 00 00 00 00 	cmpl   $0x0,0x14
+ 16b:	8b 0d 10 00 00 00    	mov    0x10,%ecx
+ 171:	75 10                	jne    183 <calloc+0x73>
+ 173:	39 d1                	cmp    %edx,%ecx
+ 175:	72 0c                	jb     183 <calloc+0x73>
+ 177:	bb 10 00 00 00       	mov    $0x10,%ebx
+ 17c:	b8 18 00 00 00       	mov    $0x18,%eax
+ 181:	eb 36                	jmp    1b9 <calloc+0xa9>
+ 183:	89 2c 24             	mov    %ebp,(%esp)
+ 186:	bb 10 00 00 00       	mov    $0x10,%ebx
+ 18b:	90                   	nop
+ 18c:	90                   	nop
+ 18d:	90                   	nop
+ 18e:	90                   	nop
+ 18f:	90                   	nop
+ 190:	89 cf                	mov    %ecx,%edi
+ 192:	01 d9                	add    %ebx,%ecx
+ 194:	8d 74 0a 10          	lea    0x10(%edx,%ecx,1),%esi
+ 198:	81 fe 10 00 01 00    	cmp    $0x10010,%esi
+ 19e:	77 79                	ja     219 <calloc+0x109>
+ 1a0:	89 dd                	mov    %ebx,%ebp
+ 1a2:	8d 5c 1f 08          	lea    0x8(%edi,%ebx,1),%ebx
+ 1a6:	83 7b 04 00          	cmpl   $0x0,0x4(%ebx)
+ 1aa:	8b 0b                	mov    (%ebx),%ecx
+ 1ac:	75 e2                	jne    190 <calloc+0x80>
+ 1ae:	39 d1                	cmp    %edx,%ecx
+ 1b0:	72 de                	jb     190 <calloc+0x80>
+ 1b2:	8d 44 2f 10          	lea    0x10(%edi,%ebp,1),%eax
+ 1b6:	8b 2c 24             	mov    (%esp),%ebp
+ 1b9:	8d 7a 10             	lea    0x10(%edx),%edi
+ 1bc:	39 f9                	cmp    %edi,%ecx
+ 1be:	72 10                	jb     1d0 <calloc+0xc0>
+ 1c0:	29 d1                	sub    %edx,%ecx
+ 1c2:	83 c1 f8             	add    $0xfffffff8,%ecx
+ 1c5:	89 0e                	mov    %ecx,(%esi)
+ 1c7:	c7 46 04 00 00 00 00 	movl   $0x0,0x4(%esi)
+ 1ce:	89 13                	mov    %edx,(%ebx)
+ 1d0:	c7 43 04 01 00 00 00 	movl   $0x1,0x4(%ebx)
+ 1d7:	85 ed                	test   %ebp,%ebp
+ 1d9:	7e 40                	jle    21b <calloc+0x10b>
+ 1db:	89 ea                	mov    %ebp,%edx
+ 1dd:	83 e2 07             	and    $0x7,%edx
+ 1e0:	31 f6                	xor    %esi,%esi
+ 1e2:	83 fd 08             	cmp    $0x8,%ebp
+ 1e5:	72 1f                	jb     206 <calloc+0xf6>
+ 1e7:	83 e5 f8             	and    $0xfffffff8,%ebp
+ 1ea:	31 f6                	xor    %esi,%esi
+ 1ec:	90                   	nop
+ 1ed:	90                   	nop
+ 1ee:	90                   	nop
+ 1ef:	90                   	nop
+ 1f0:	c7 04 30 00 00 00 00 	movl   $0x0,(%eax,%esi,1)
+ 1f7:	c7 44 30 04 00 00 00 	movl   $0x0,0x4(%eax,%esi,1)
+ 1fe:	00 
+ 1ff:	83 c6 08             	add    $0x8,%esi
+ 202:	39 f5                	cmp    %esi,%ebp
+ 204:	75 ea                	jne    1f0 <calloc+0xe0>
+ 206:	85 d2                	test   %edx,%edx
+ 208:	74 11                	je     21b <calloc+0x10b>
+ 20a:	01 c6                	add    %eax,%esi
+ 20c:	90                   	nop
+ 20d:	90                   	nop
+ 20e:	90                   	nop
+ 20f:	90                   	nop
+ 210:	c6 06 00             	movb   $0x0,(%esi)
+ 213:	46                   	inc    %esi
+ 214:	4a                   	dec    %edx
+ 215:	75 f9                	jne    210 <calloc+0x100>
+ 217:	eb 02                	jmp    21b <calloc+0x10b>
+ 219:	31 c0                	xor    %eax,%eax
+ 21b:	83 c4 04             	add    $0x4,%esp
+ 21e:	5e                   	pop    %esi
+ 21f:	5f                   	pop    %edi
+ 220:	5b                   	pop    %ebx
+ 221:	5d                   	pop    %ebp
+ 222:	c3                   	ret    
+ 223:	90                   	nop
+ 224:	90                   	nop
+ 225:	90                   	nop
+ 226:	90                   	nop
+ 227:	90                   	nop
+ 228:	90                   	nop
+ 229:	90                   	nop
+ 22a:	90                   	nop
+ 22b:	90                   	nop
+ 22c:	90                   	nop
+ 22d:	90                   	nop
+ 22e:	90                   	nop
+ 22f:	90                   	nop
+
+00000230 <sprintf>:
+ 230:	56                   	push   %esi
+ 231:	83 ec 14             	sub    $0x14,%esp
+ 234:	8b 54 24 20          	mov    0x20(%esp),%edx
+ 238:	8b 74 24 1c          	mov    0x1c(%esp),%esi
+ 23c:	89 34 24             	mov    %esi,(%esp)
+ 23f:	c7 44 24 04 00 00 00 	movl   $0x40000000,0x4(%esp)
+ 246:	40 
+ 247:	c7 44 24 08 00 00 00 	movl   $0x0,0x8(%esp)
+ 24e:	00 
+ 24f:	c7 44 24 0c ff ff ff 	movl   $0xffffffff,0xc(%esp)
+ 256:	ff 
+ 257:	8d 44 24 24          	lea    0x24(%esp),%eax
+ 25b:	89 44 24 10          	mov    %eax,0x10(%esp)
+ 25f:	89 e1                	mov    %esp,%ecx
+ 261:	50                   	push   %eax
+ 262:	e8 19 00 00 00       	call   280 <vformat>
+ 267:	83 c4 04             	add    $0x4,%esp
+ 26a:	8b 44 24 08          	mov    0x8(%esp),%eax
+ 26e:	c6 04 06 00          	movb   $0x0,(%esi,%eax,1)
+ 272:	83 c4 14             	add    $0x14,%esp
+ 275:	5e                   	pop    %esi
+ 276:	c3                   	ret    
+ 277:	90                   	nop
+ 278:	90                   	nop
+ 279:	90                   	nop
+ 27a:	90                   	nop
+ 27b:	90                   	nop
+ 27c:	90                   	nop
+ 27d:	90                   	nop
+ 27e:	90                   	nop
+ 27f:	90                   	nop
+
+00000280 <vformat>:
+ 280:	55                   	push   %ebp
+ 281:	53                   	push   %ebx
+ 282:	57                   	push   %edi
+ 283:	56                   	push   %esi
+ 284:	83 ec 20             	sub    $0x20,%esp
+ 287:	89 cd                	mov    %ecx,%ebp
+ 289:	8b 74 24 34          	mov    0x34(%esp),%esi
+ 28d:	8d 41 08             	lea    0x8(%ecx),%eax
+ 290:	89 44 24 04          	mov    %eax,0x4(%esp)
+ 294:	89 4c 24 08          	mov    %ecx,0x8(%esp)
+ 298:	eb 14                	jmp    2ae <vformat+0x2e>
+ 29a:	89 74 24 18          	mov    %esi,0x18(%esp)
+ 29e:	8b 6c 24 08          	mov    0x8(%esp),%ebp
+ 2a2:	8b 74 24 1c          	mov    0x1c(%esp),%esi
+ 2a6:	83 c6 04             	add    $0x4,%esi
+ 2a9:	8b 54 24 18          	mov    0x18(%esp),%edx
+ 2ad:	42                   	inc    %edx
+ 2ae:	0f b6 02             	movzbl (%edx),%eax
+ 2b1:	83 f8 25             	cmp    $0x25,%eax
+ 2b4:	74 2a                	je     2e0 <vformat+0x60>
+ 2b6:	85 c0                	test   %eax,%eax
+ 2b8:	0f 84 cd 04 00 00    	je     78b <vformat+0x50b>
+ 2be:	89 d7                	mov    %edx,%edi
+ 2c0:	88 44 24 0c          	mov    %al,0xc(%esp)
+ 2c4:	8b 5d 0c             	mov    0xc(%ebp),%ebx
+ 2c7:	85 db                	test   %ebx,%ebx
+ 2c9:	78 5a                	js     325 <vformat+0xa5>
+ 2cb:	8d 4c 24 0c          	lea    0xc(%esp),%ecx
+ 2cf:	ba 01 00 00 00       	mov    $0x1,%edx
+ 2d4:	b8 04 00 00 00       	mov    $0x4,%eax
+ 2d9:	cd 81                	int    $0x81
+ 2db:	eb 56                	jmp    333 <vformat+0xb3>
+ 2dd:	90                   	nop
+ 2de:	90                   	nop
+ 2df:	90                   	nop
+ 2e0:	0f be 4a 01          	movsbl 0x1(%edx),%ecx
+ 2e4:	85 c9                	test   %ecx,%ecx
+ 2e6:	0f 84 9f 04 00 00    	je     78b <vformat+0x50b>
+ 2ec:	42                   	inc    %edx
+ 2ed:	8d 41 9d             	lea    -0x63(%ecx),%eax
+ 2f0:	83 f8 15             	cmp    $0x15,%eax
+ 2f3:	77 4c                	ja     341 <vformat+0xc1>
+ 2f5:	ff 24 85 00 00 00 00 	jmp    *0x0(,%eax,4)
+ 2fc:	89 d7                	mov    %edx,%edi
+ 2fe:	0f b6 06             	movzbl (%esi),%eax
+ 301:	88 44 24 0c          	mov    %al,0xc(%esp)
+ 305:	8b 5d 0c             	mov    0xc(%ebp),%ebx
+ 308:	85 db                	test   %ebx,%ebx
+ 30a:	0f 88 0d 02 00 00    	js     51d <vformat+0x29d>
+ 310:	8d 4c 24 0c          	lea    0xc(%esp),%ecx
+ 314:	ba 01 00 00 00       	mov    $0x1,%edx
+ 319:	b8 04 00 00 00       	mov    $0x4,%eax
+ 31e:	cd 81                	int    $0x81
+ 320:	e9 06 02 00 00       	jmp    52b <vformat+0x2ab>
+ 325:	8b 4d 08             	mov    0x8(%ebp),%ecx
+ 328:	3b 4d 04             	cmp    0x4(%ebp),%ecx
+ 32b:	7d 0c                	jge    339 <vformat+0xb9>
+ 32d:	8b 55 00             	mov    0x0(%ebp),%edx
+ 330:	88 04 0a             	mov    %al,(%edx,%ecx,1)
+ 333:	8b 44 24 04          	mov    0x4(%esp),%eax
+ 337:	ff 00                	incl   (%eax)
+ 339:	89 fa                	mov    %edi,%edx
+ 33b:	42                   	inc    %edx
+ 33c:	e9 6d ff ff ff       	jmp    2ae <vformat+0x2e>
+ 341:	83 f9 25             	cmp    $0x25,%ecx
+ 344:	75 29                	jne    36f <vformat+0xef>
+ 346:	c6 44 24 0c 25       	movb   $0x25,0xc(%esp)
+ 34b:	8b 5d 0c             	mov    0xc(%ebp),%ebx
+ 34e:	85 db                	test   %ebx,%ebx
+ 350:	0f 88 30 03 00 00    	js     686 <vformat+0x406>
+ 356:	89 d7                	mov    %edx,%edi
+ 358:	8d 4c 24 0c          	lea    0xc(%esp),%ecx
+ 35c:	ba 01 00 00 00       	mov    $0x1,%edx
+ 361:	b8 04 00 00 00       	mov    $0x4,%eax
+ 366:	cd 81                	int    $0x81
+ 368:	89 fa                	mov    %edi,%edx
+ 36a:	e9 26 03 00 00       	jmp    695 <vformat+0x415>
+ 36f:	c6 44 24 0c 25       	movb   $0x25,0xc(%esp)
+ 374:	8b 5d 0c             	mov    0xc(%ebp),%ebx
+ 377:	85 db                	test   %ebx,%ebx
+ 379:	0f 88 48 01 00 00    	js     4c7 <vformat+0x247>
+ 37f:	89 54 24 18          	mov    %edx,0x18(%esp)
+ 383:	89 cf                	mov    %ecx,%edi
+ 385:	8d 4c 24 0c          	lea    0xc(%esp),%ecx
+ 389:	ba 01 00 00 00       	mov    $0x1,%edx
+ 38e:	b8 04 00 00 00       	mov    $0x4,%eax
+ 393:	cd 81                	int    $0x81
+ 395:	89 f9                	mov    %edi,%ecx
+ 397:	8b 54 24 18          	mov    0x18(%esp),%edx
+ 39b:	e9 3a 01 00 00       	jmp    4da <vformat+0x25a>
+ 3a0:	89 54 24 18          	mov    %edx,0x18(%esp)
+ 3a4:	8b 2e                	mov    (%esi),%ebp
+ 3a6:	85 ed                	test   %ebp,%ebp
+ 3a8:	89 74 24 1c          	mov    %esi,0x1c(%esp)
+ 3ac:	0f 88 87 01 00 00    	js     539 <vformat+0x2b9>
+ 3b2:	0f 84 e9 02 00 00    	je     6a1 <vformat+0x421>
+ 3b8:	31 f6                	xor    %esi,%esi
+ 3ba:	bb cd cc cc cc       	mov    $0xcccccccd,%ebx
+ 3bf:	90                   	nop
+ 3c0:	89 e8                	mov    %ebp,%eax
+ 3c2:	f7 e3                	mul    %ebx
+ 3c4:	c1 ea 03             	shr    $0x3,%edx
+ 3c7:	8d 04 12             	lea    (%edx,%edx,1),%eax
+ 3ca:	8d 04 80             	lea    (%eax,%eax,4),%eax
+ 3cd:	89 e9                	mov    %ebp,%ecx
+ 3cf:	29 c1                	sub    %eax,%ecx
+ 3d1:	80 c9 30             	or     $0x30,%cl
+ 3d4:	88 4c 34 0c          	mov    %cl,0xc(%esp,%esi,1)
+ 3d8:	46                   	inc    %esi
+ 3d9:	83 fd 09             	cmp    $0x9,%ebp
+ 3dc:	89 d5                	mov    %edx,%ebp
+ 3de:	77 e0                	ja     3c0 <vformat+0x140>
+ 3e0:	e9 c6 02 00 00       	jmp    6ab <vformat+0x42b>
+ 3e5:	89 54 24 18          	mov    %edx,0x18(%esp)
+ 3e9:	89 74 24 1c          	mov    %esi,0x1c(%esp)
+ 3ed:	8b 06                	mov    (%esi),%eax
+ 3ef:	85 c0                	test   %eax,%eax
+ 3f1:	b9 00 00 00 00       	mov    $0x0,%ecx
+ 3f6:	74 02                	je     3fa <vformat+0x17a>
+ 3f8:	89 c1                	mov    %eax,%ecx
+ 3fa:	ba ff ff ff ff       	mov    $0xffffffff,%edx
+ 3ff:	31 f6                	xor    %esi,%esi
+ 401:	90                   	nop
+ 402:	90                   	nop
+ 403:	90                   	nop
+ 404:	90                   	nop
+ 405:	90                   	nop
+ 406:	90                   	nop
+ 407:	90                   	nop
+ 408:	90                   	nop
+ 409:	90                   	nop
+ 40a:	90                   	nop
+ 40b:	90                   	nop
+ 40c:	90                   	nop
+ 40d:	90                   	nop
+ 40e:	90                   	nop
+ 40f:	90                   	nop
+ 410:	89 f0                	mov    %esi,%eax
+ 412:	80 7c 11 01 00       	cmpb   $0x0,0x1(%ecx,%edx,1)
+ 417:	8d 52 01             	lea    0x1(%edx),%edx
+ 41a:	8d 76 01             	lea    0x1(%esi),%esi
+ 41d:	75 f1                	jne    410 <vformat+0x190>
+ 41f:	8b 5d 0c             	mov    0xc(%ebp),%ebx
+ 422:	85 db                	test   %ebx,%ebx
+ 424:	0f 88 38 01 00 00    	js     562 <vformat+0x2e2>
+ 42a:	b8 04 00 00 00       	mov    $0x4,%eax
+ 42f:	cd 81                	int    $0x81
+ 431:	8b 44 24 04          	mov    0x4(%esp),%eax
+ 435:	01 10                	add    %edx,(%eax)
+ 437:	e9 66 fe ff ff       	jmp    2a2 <vformat+0x22>
+ 43c:	89 54 24 18          	mov    %edx,0x18(%esp)
+ 440:	89 74 24 1c          	mov    %esi,0x1c(%esp)
+ 444:	8b 0e                	mov    (%esi),%ecx
+ 446:	85 c9                	test   %ecx,%ecx
+ 448:	0f 84 8c 01 00 00    	je     5da <vformat+0x35a>
+ 44e:	31 f6                	xor    %esi,%esi
+ 450:	bd cd cc cc cc       	mov    $0xcccccccd,%ebp
+ 455:	90                   	nop
+ 456:	90                   	nop
+ 457:	90                   	nop
+ 458:	90                   	nop
+ 459:	90                   	nop
+ 45a:	90                   	nop
+ 45b:	90                   	nop
+ 45c:	90                   	nop
+ 45d:	90                   	nop
+ 45e:	90                   	nop
+ 45f:	90                   	nop
+ 460:	89 c8                	mov    %ecx,%eax
+ 462:	f7 e5                	mul    %ebp
+ 464:	c1 ea 03             	shr    $0x3,%edx
+ 467:	8d 04 12             	lea    (%edx,%edx,1),%eax
+ 46a:	8d 04 80             	lea    (%eax,%eax,4),%eax
+ 46d:	89 cb                	mov    %ecx,%ebx
+ 46f:	29 c3                	sub    %eax,%ebx
+ 471:	80 cb 30             	or     $0x30,%bl
+ 474:	88 5c 34 0c          	mov    %bl,0xc(%esp,%esi,1)
+ 478:	46                   	inc    %esi
+ 479:	83 f9 09             	cmp    $0x9,%ecx
+ 47c:	89 d1                	mov    %edx,%ecx
+ 47e:	77 e0                	ja     460 <vformat+0x1e0>
+ 480:	e9 5f 01 00 00       	jmp    5e4 <vformat+0x364>
+ 485:	89 f0                	mov    %esi,%eax
+ 487:	89 d6                	mov    %edx,%esi
+ 489:	89 44 24 1c          	mov    %eax,0x1c(%esp)
+ 48d:	8b 00                	mov    (%eax),%eax
+ 48f:	85 c0                	test   %eax,%eax
+ 491:	0f 84 94 01 00 00    	je     62b <vformat+0x3ab>
+ 497:	31 ed                	xor    %ebp,%ebp
+ 499:	eb 1d                	jmp    4b8 <vformat+0x238>
+ 49b:	90                   	nop
+ 49c:	90                   	nop
+ 49d:	90                   	nop
+ 49e:	90                   	nop
+ 49f:	90                   	nop
+ 4a0:	83 c1 57             	add    $0x57,%ecx
+ 4a3:	88 4c 2c 0c          	mov    %cl,0xc(%esp,%ebp,1)
+ 4a7:	45                   	inc    %ebp
+ 4a8:	89 c1                	mov    %eax,%ecx
+ 4aa:	c1 e9 04             	shr    $0x4,%ecx
+ 4ad:	83 f8 0f             	cmp    $0xf,%eax
+ 4b0:	89 c8                	mov    %ecx,%eax
+ 4b2:	0f 86 a6 01 00 00    	jbe    65e <vformat+0x3de>
+ 4b8:	89 c1                	mov    %eax,%ecx
+ 4ba:	83 e1 0f             	and    $0xf,%ecx
+ 4bd:	83 f9 0a             	cmp    $0xa,%ecx
+ 4c0:	73 de                	jae    4a0 <vformat+0x220>
+ 4c2:	83 c9 30             	or     $0x30,%ecx
+ 4c5:	eb dc                	jmp    4a3 <vformat+0x223>
+ 4c7:	8b 45 08             	mov    0x8(%ebp),%eax
+ 4ca:	3b 45 04             	cmp    0x4(%ebp),%eax
+ 4cd:	7d 31                	jge    500 <vformat+0x280>
+ 4cf:	89 cf                	mov    %ecx,%edi
+ 4d1:	8b 4d 00             	mov    0x0(%ebp),%ecx
+ 4d4:	c6 04 01 25          	movb   $0x25,(%ecx,%eax,1)
+ 4d8:	89 f9                	mov    %edi,%ecx
+ 4da:	8b 45 08             	mov    0x8(%ebp),%eax
+ 4dd:	8b 5d 0c             	mov    0xc(%ebp),%ebx
+ 4e0:	40                   	inc    %eax
+ 4e1:	89 45 08             	mov    %eax,0x8(%ebp)
+ 4e4:	88 4c 24 0c          	mov    %cl,0xc(%esp)
+ 4e8:	85 db                	test   %ebx,%ebx
+ 4ea:	78 14                	js     500 <vformat+0x280>
+ 4ec:	89 d7                	mov    %edx,%edi
+ 4ee:	8d 4c 24 0c          	lea    0xc(%esp),%ecx
+ 4f2:	ba 01 00 00 00       	mov    $0x1,%edx
+ 4f7:	b8 04 00 00 00       	mov    $0x4,%eax
+ 4fc:	cd 81                	int    $0x81
+ 4fe:	eb 0f                	jmp    50f <vformat+0x28f>
+ 500:	3b 45 04             	cmp    0x4(%ebp),%eax
+ 503:	7d 12                	jge    517 <vformat+0x297>
+ 505:	89 d7                	mov    %edx,%edi
+ 507:	89 ca                	mov    %ecx,%edx
+ 509:	8b 4d 00             	mov    0x0(%ebp),%ecx
+ 50c:	88 14 01             	mov    %dl,(%ecx,%eax,1)
+ 50f:	8b 44 24 04          	mov    0x4(%esp),%eax
+ 513:	ff 00                	incl   (%eax)
+ 515:	89 fa                	mov    %edi,%edx
+ 517:	42                   	inc    %edx
+ 518:	e9 91 fd ff ff       	jmp    2ae <vformat+0x2e>
+ 51d:	8b 4d 08             	mov    0x8(%ebp),%ecx
+ 520:	3b 4d 04             	cmp    0x4(%ebp),%ecx
+ 523:	7d 0c                	jge    531 <vformat+0x2b1>
+ 525:	8b 55 00             	mov    0x0(%ebp),%edx
+ 528:	88 04 0a             	mov    %al,(%edx,%ecx,1)
+ 52b:	8b 44 24 04          	mov    0x4(%esp),%eax
+ 52f:	ff 00                	incl   (%eax)
+ 531:	83 c6 04             	add    $0x4,%esi
+ 534:	e9 00 fe ff ff       	jmp    339 <vformat+0xb9>
+ 539:	c6 44 24 0c 2d       	movb   $0x2d,0xc(%esp)
+ 53e:	8b 44 24 08          	mov    0x8(%esp),%eax
+ 542:	8b 58 0c             	mov    0xc(%eax),%ebx
+ 545:	85 db                	test   %ebx,%ebx
+ 547:	0f 88 ae 01 00 00    	js     6fb <vformat+0x47b>
+ 54d:	8d 4c 24 0c          	lea    0xc(%esp),%ecx
+ 551:	ba 01 00 00 00       	mov    $0x1,%edx
+ 556:	b8 04 00 00 00       	mov    $0x4,%eax
+ 55b:	cd 81                	int    $0x81
+ 55d:	e9 a7 01 00 00       	jmp    709 <vformat+0x489>
+ 562:	8b 75 08             	mov    0x8(%ebp),%esi
+ 565:	01 d6                	add    %edx,%esi
+ 567:	3b 75 04             	cmp    0x4(%ebp),%esi
+ 56a:	0f 8f 32 fd ff ff    	jg     2a2 <vformat+0x22>
+ 570:	85 d2                	test   %edx,%edx
+ 572:	74 5b                	je     5cf <vformat+0x34f>
+ 574:	31 f6                	xor    %esi,%esi
+ 576:	83 fa 01             	cmp    $0x1,%edx
+ 579:	74 3a                	je     5b5 <vformat+0x335>
+ 57b:	83 e0 fe             	and    $0xfffffffe,%eax
+ 57e:	31 f6                	xor    %esi,%esi
+ 580:	0f b6 1c 31          	movzbl (%ecx,%esi,1),%ebx
+ 584:	8b 7c 24 08          	mov    0x8(%esp),%edi
+ 588:	8b 2f                	mov    (%edi),%ebp
+ 58a:	8b 7c 24 08          	mov    0x8(%esp),%edi
+ 58e:	03 6f 08             	add    0x8(%edi),%ebp
+ 591:	88 1c 2e             	mov    %bl,(%esi,%ebp,1)
+ 594:	8b 7c 24 08          	mov    0x8(%esp),%edi
+ 598:	8b 2f                	mov    (%edi),%ebp
+ 59a:	8b 7c 24 08          	mov    0x8(%esp),%edi
+ 59e:	03 6f 08             	add    0x8(%edi),%ebp
+ 5a1:	0f b6 5c 31 01       	movzbl 0x1(%ecx,%esi,1),%ebx
+ 5a6:	88 5c 2e 01          	mov    %bl,0x1(%esi,%ebp,1)
+ 5aa:	8b 6c 24 08          	mov    0x8(%esp),%ebp
+ 5ae:	83 c6 02             	add    $0x2,%esi
+ 5b1:	39 f0                	cmp    %esi,%eax
+ 5b3:	75 cb                	jne    580 <vformat+0x300>
+ 5b5:	f6 c2 01             	test   $0x1,%dl
+ 5b8:	74 0d                	je     5c7 <vformat+0x347>
+ 5ba:	0f b6 04 31          	movzbl (%ecx,%esi,1),%eax
+ 5be:	8b 4d 00             	mov    0x0(%ebp),%ecx
+ 5c1:	03 75 08             	add    0x8(%ebp),%esi
+ 5c4:	88 04 31             	mov    %al,(%ecx,%esi,1)
+ 5c7:	8b 44 24 04          	mov    0x4(%esp),%eax
+ 5cb:	03 10                	add    (%eax),%edx
+ 5cd:	89 d6                	mov    %edx,%esi
+ 5cf:	8b 44 24 04          	mov    0x4(%esp),%eax
+ 5d3:	89 30                	mov    %esi,(%eax)
+ 5d5:	e9 c8 fc ff ff       	jmp    2a2 <vformat+0x22>
+ 5da:	c6 44 24 0c 30       	movb   $0x30,0xc(%esp)
+ 5df:	be 01 00 00 00       	mov    $0x1,%esi
+ 5e4:	8d 4c 24 03          	lea    0x3(%esp),%ecx
+ 5e8:	8b 6c 24 08          	mov    0x8(%esp),%ebp
+ 5ec:	eb 1c                	jmp    60a <vformat+0x38a>
+ 5ee:	90                   	nop
+ 5ef:	90                   	nop
+ 5f0:	ba 01 00 00 00       	mov    $0x1,%edx
+ 5f5:	b8 04 00 00 00       	mov    $0x4,%eax
+ 5fa:	cd 81                	int    $0x81
+ 5fc:	8b 44 24 04          	mov    0x4(%esp),%eax
+ 600:	ff 00                	incl   (%eax)
+ 602:	85 f6                	test   %esi,%esi
+ 604:	0f 84 98 fc ff ff    	je     2a2 <vformat+0x22>
+ 60a:	0f b6 44 34 0b       	movzbl 0xb(%esp,%esi,1),%eax
+ 60f:	4e                   	dec    %esi
+ 610:	88 44 24 03          	mov    %al,0x3(%esp)
+ 614:	8b 5d 0c             	mov    0xc(%ebp),%ebx
+ 617:	85 db                	test   %ebx,%ebx
+ 619:	79 d5                	jns    5f0 <vformat+0x370>
+ 61b:	8b 7d 08             	mov    0x8(%ebp),%edi
+ 61e:	3b 7d 04             	cmp    0x4(%ebp),%edi
+ 621:	7d df                	jge    602 <vformat+0x382>
+ 623:	8b 55 00             	mov    0x0(%ebp),%edx
+ 626:	88 04 3a             	mov    %al,(%edx,%edi,1)
+ 629:	eb d1                	jmp    5fc <vformat+0x37c>
+ 62b:	c6 44 24 0c 30       	movb   $0x30,0xc(%esp)
+ 630:	bd 01 00 00 00       	mov    $0x1,%ebp
+ 635:	eb 27                	jmp    65e <vformat+0x3de>
+ 637:	90                   	nop
+ 638:	90                   	nop
+ 639:	90                   	nop
+ 63a:	90                   	nop
+ 63b:	90                   	nop
+ 63c:	90                   	nop
+ 63d:	90                   	nop
+ 63e:	90                   	nop
+ 63f:	90                   	nop
+ 640:	8d 4c 24 03          	lea    0x3(%esp),%ecx
+ 644:	ba 01 00 00 00       	mov    $0x1,%edx
+ 649:	b8 04 00 00 00       	mov    $0x4,%eax
+ 64e:	cd 81                	int    $0x81
+ 650:	8b 44 24 04          	mov    0x4(%esp),%eax
+ 654:	ff 00                	incl   (%eax)
+ 656:	85 ed                	test   %ebp,%ebp
+ 658:	0f 84 3c fc ff ff    	je     29a <vformat+0x1a>
+ 65e:	0f b6 44 2c 0b       	movzbl 0xb(%esp,%ebp,1),%eax
+ 663:	4d                   	dec    %ebp
+ 664:	88 44 24 03          	mov    %al,0x3(%esp)
+ 668:	8b 54 24 08          	mov    0x8(%esp),%edx
+ 66c:	8b 5a 0c             	mov    0xc(%edx),%ebx
+ 66f:	85 db                	test   %ebx,%ebx
+ 671:	79 cd                	jns    640 <vformat+0x3c0>
+ 673:	8b 4a 08             	mov    0x8(%edx),%ecx
+ 676:	3b 4a 04             	cmp    0x4(%edx),%ecx
+ 679:	7d db                	jge    656 <vformat+0x3d6>
+ 67b:	8b 54 24 08          	mov    0x8(%esp),%edx
+ 67f:	8b 12                	mov    (%edx),%edx
+ 681:	88 04 0a             	mov    %al,(%edx,%ecx,1)
+ 684:	eb ca                	jmp    650 <vformat+0x3d0>
+ 686:	8b 45 08             	mov    0x8(%ebp),%eax
+ 689:	3b 45 04             	cmp    0x4(%ebp),%eax
+ 68c:	7d 0d                	jge    69b <vformat+0x41b>
+ 68e:	8b 4d 00             	mov    0x0(%ebp),%ecx
+ 691:	c6 04 01 25          	movb   $0x25,(%ecx,%eax,1)
+ 695:	8b 44 24 04          	mov    0x4(%esp),%eax
+ 699:	ff 00                	incl   (%eax)
+ 69b:	42                   	inc    %edx
+ 69c:	e9 0d fc ff ff       	jmp    2ae <vformat+0x2e>
+ 6a1:	c6 44 24 0c 30       	movb   $0x30,0xc(%esp)
+ 6a6:	be 01 00 00 00       	mov    $0x1,%esi
+ 6ab:	8d 4c 24 03          	lea    0x3(%esp),%ecx
+ 6af:	8b 6c 24 08          	mov    0x8(%esp),%ebp
+ 6b3:	eb 25                	jmp    6da <vformat+0x45a>
+ 6b5:	90                   	nop
+ 6b6:	90                   	nop
+ 6b7:	90                   	nop
+ 6b8:	90                   	nop
+ 6b9:	90                   	nop
+ 6ba:	90                   	nop
+ 6bb:	90                   	nop
+ 6bc:	90                   	nop
+ 6bd:	90                   	nop
+ 6be:	90                   	nop
+ 6bf:	90                   	nop
+ 6c0:	ba 01 00 00 00       	mov    $0x1,%edx
+ 6c5:	b8 04 00 00 00       	mov    $0x4,%eax
+ 6ca:	cd 81                	int    $0x81
+ 6cc:	8b 44 24 04          	mov    0x4(%esp),%eax
+ 6d0:	ff 00                	incl   (%eax)
+ 6d2:	85 f6                	test   %esi,%esi
+ 6d4:	0f 84 c8 fb ff ff    	je     2a2 <vformat+0x22>
+ 6da:	0f b6 44 34 0b       	movzbl 0xb(%esp,%esi,1),%eax
+ 6df:	4e                   	dec    %esi
+ 6e0:	88 44 24 03          	mov    %al,0x3(%esp)
+ 6e4:	8b 5d 0c             	mov    0xc(%ebp),%ebx
+ 6e7:	85 db                	test   %ebx,%ebx
+ 6e9:	79 d5                	jns    6c0 <vformat+0x440>
+ 6eb:	8b 7d 08             	mov    0x8(%ebp),%edi
+ 6ee:	3b 7d 04             	cmp    0x4(%ebp),%edi
+ 6f1:	7d df                	jge    6d2 <vformat+0x452>
+ 6f3:	8b 55 00             	mov    0x0(%ebp),%edx
+ 6f6:	88 04 3a             	mov    %al,(%edx,%edi,1)
+ 6f9:	eb d1                	jmp    6cc <vformat+0x44c>
+ 6fb:	8b 78 08             	mov    0x8(%eax),%edi
+ 6fe:	3b 78 04             	cmp    0x4(%eax),%edi
+ 701:	7d 0f                	jge    712 <vformat+0x492>
+ 703:	8b 00                	mov    (%eax),%eax
+ 705:	c6 04 38 2d          	movb   $0x2d,(%eax,%edi,1)
+ 709:	8b 44 24 04          	mov    0x4(%esp),%eax
+ 70d:	8b 38                	mov    (%eax),%edi
+ 70f:	47                   	inc    %edi
+ 710:	89 38                	mov    %edi,(%eax)
+ 712:	f7 dd                	neg    %ebp
+ 714:	31 f6                	xor    %esi,%esi
+ 716:	90                   	nop
+ 717:	90                   	nop
+ 718:	90                   	nop
+ 719:	90                   	nop
+ 71a:	90                   	nop
+ 71b:	90                   	nop
+ 71c:	90                   	nop
+ 71d:	90                   	nop
+ 71e:	90                   	nop
+ 71f:	90                   	nop
+ 720:	89 e8                	mov    %ebp,%eax
+ 722:	ba cd cc cc cc       	mov    $0xcccccccd,%edx
+ 727:	f7 e2                	mul    %edx
+ 729:	c1 ea 03             	shr    $0x3,%edx
+ 72c:	8d 04 12             	lea    (%edx,%edx,1),%eax
+ 72f:	8d 04 80             	lea    (%eax,%eax,4),%eax
+ 732:	89 eb                	mov    %ebp,%ebx
+ 734:	29 c3                	sub    %eax,%ebx
+ 736:	80 cb 30             	or     $0x30,%bl
+ 739:	88 5c 34 0c          	mov    %bl,0xc(%esp,%esi,1)
+ 73d:	46                   	inc    %esi
+ 73e:	83 fd 09             	cmp    $0x9,%ebp
+ 741:	89 d5                	mov    %edx,%ebp
+ 743:	77 db                	ja     720 <vformat+0x4a0>
+ 745:	8d 4c 24 03          	lea    0x3(%esp),%ecx
+ 749:	8b 6c 24 08          	mov    0x8(%esp),%ebp
+ 74d:	eb 1e                	jmp    76d <vformat+0x4ed>
+ 74f:	90                   	nop
+ 750:	ba 01 00 00 00       	mov    $0x1,%edx
+ 755:	b8 04 00 00 00       	mov    $0x4,%eax
+ 75a:	cd 81                	int    $0x81
+ 75c:	8b 44 24 04          	mov    0x4(%esp),%eax
+ 760:	8b 38                	mov    (%eax),%edi
+ 762:	47                   	inc    %edi
+ 763:	89 38                	mov    %edi,(%eax)
+ 765:	85 f6                	test   %esi,%esi
+ 767:	0f 84 35 fb ff ff    	je     2a2 <vformat+0x22>
+ 76d:	0f b6 44 34 0b       	movzbl 0xb(%esp,%esi,1),%eax
+ 772:	4e                   	dec    %esi
+ 773:	88 44 24 03          	mov    %al,0x3(%esp)
+ 777:	8b 5d 0c             	mov    0xc(%ebp),%ebx
+ 77a:	85 db                	test   %ebx,%ebx
+ 77c:	79 d2                	jns    750 <vformat+0x4d0>
+ 77e:	3b 7d 04             	cmp    0x4(%ebp),%edi
+ 781:	7d e2                	jge    765 <vformat+0x4e5>
+ 783:	8b 55 00             	mov    0x0(%ebp),%edx
+ 786:	88 04 3a             	mov    %al,(%edx,%edi,1)
+ 789:	eb d1                	jmp    75c <vformat+0x4dc>
+ 78b:	8b 44 24 04          	mov    0x4(%esp),%eax
+ 78f:	8b 00                	mov    (%eax),%eax
+ 791:	83 c4 20             	add    $0x20,%esp
+ 794:	5e                   	pop    %esi
+ 795:	5f                   	pop    %edi
+ 796:	5b                   	pop    %ebx
+ 797:	5d                   	pop    %ebp
+ 798:	c3                   	ret    
+ 799:	90                   	nop
+ 79a:	90                   	nop
+ 79b:	90                   	nop
+ 79c:	90                   	nop
+ 79d:	90                   	nop
+ 79e:	90                   	nop
+ 79f:	90                   	nop
+
+000007a0 <printf>:
+ 7a0:	83 ec 14             	sub    $0x14,%esp
+ 7a3:	8b 54 24 18          	mov    0x18(%esp),%edx
+ 7a7:	c7 04 24 00 00 00 00 	movl   $0x0,(%esp)
+ 7ae:	c7 44 24 04 00 00 00 	movl   $0x0,0x4(%esp)
+ 7b5:	00 
+ 7b6:	c7 44 24 08 00 00 00 	movl   $0x0,0x8(%esp)
+ 7bd:	00 
+ 7be:	c7 44 24 0c 01 00 00 	movl   $0x1,0xc(%esp)
+ 7c5:	00 
+ 7c6:	8d 44 24 1c          	lea    0x1c(%esp),%eax
+ 7ca:	89 44 24 10          	mov    %eax,0x10(%esp)
+ 7ce:	89 e1                	mov    %esp,%ecx
+ 7d0:	50                   	push   %eax
+ 7d1:	e8 aa fa ff ff       	call   280 <vformat>
+ 7d6:	83 c4 18             	add    $0x18,%esp
+ 7d9:	c3                   	ret    
+ 7da:	90                   	nop
+ 7db:	90                   	nop
+ 7dc:	90                   	nop
+ 7dd:	90                   	nop
+ 7de:	90                   	nop
+ 7df:	90                   	nop
+
+000007e0 <strlen>:
+ 7e0:	b8 ff ff ff ff       	mov    $0xffffffff,%eax
+ 7e5:	8b 4c 24 04          	mov    0x4(%esp),%ecx
+ 7e9:	90                   	nop
+ 7ea:	90                   	nop
+ 7eb:	90                   	nop
+ 7ec:	90                   	nop
+ 7ed:	90                   	nop
+ 7ee:	90                   	nop
+ 7ef:	90                   	nop
+ 7f0:	80 7c 01 01 00       	cmpb   $0x0,0x1(%ecx,%eax,1)
+ 7f5:	8d 40 01             	lea    0x1(%eax),%eax
+ 7f8:	75 f6                	jne    7f0 <strlen+0x10>
+ 7fa:	c3                   	ret    
+ 7fb:	90                   	nop
+ 7fc:	90                   	nop
+ 7fd:	90                   	nop
+ 7fe:	90                   	nop
+ 7ff:	90                   	nop
+
+00000800 <strcpy>:
+ 800:	53                   	push   %ebx
+ 801:	31 c9                	xor    %ecx,%ecx
+ 803:	8b 54 24 0c          	mov    0xc(%esp),%edx
+ 807:	8b 44 24 08          	mov    0x8(%esp),%eax
+ 80b:	90                   	nop
+ 80c:	90                   	nop
+ 80d:	90                   	nop
+ 80e:	90                   	nop
+ 80f:	90                   	nop
+ 810:	0f b6 1c 0a          	movzbl (%edx,%ecx,1),%ebx
+ 814:	88 1c 08             	mov    %bl,(%eax,%ecx,1)
+ 817:	41                   	inc    %ecx
+ 818:	84 db                	test   %bl,%bl
+ 81a:	75 f4                	jne    810 <strcpy+0x10>
+ 81c:	5b                   	pop    %ebx
+ 81d:	c3                   	ret    
+ 81e:	90                   	nop
+ 81f:	90                   	nop
+
+00000820 <strncpy>:
+ 820:	53                   	push   %ebx
+ 821:	57                   	push   %edi
+ 822:	56                   	push   %esi
+ 823:	8b 4c 24 18          	mov    0x18(%esp),%ecx
+ 827:	8b 44 24 10          	mov    0x10(%esp),%eax
+ 82b:	85 c9                	test   %ecx,%ecx
+ 82d:	7e 23                	jle    852 <strncpy+0x32>
+ 82f:	8b 74 24 14          	mov    0x14(%esp),%esi
+ 833:	31 d2                	xor    %edx,%edx
+ 835:	90                   	nop
+ 836:	90                   	nop
+ 837:	90                   	nop
+ 838:	90                   	nop
+ 839:	90                   	nop
+ 83a:	90                   	nop
+ 83b:	90                   	nop
+ 83c:	90                   	nop
+ 83d:	90                   	nop
+ 83e:	90                   	nop
+ 83f:	90                   	nop
+ 840:	0f b6 1c 16          	movzbl (%esi,%edx,1),%ebx
+ 844:	84 db                	test   %bl,%bl
+ 846:	74 0c                	je     854 <strncpy+0x34>
+ 848:	88 1c 10             	mov    %bl,(%eax,%edx,1)
+ 84b:	42                   	inc    %edx
+ 84c:	39 d1                	cmp    %edx,%ecx
+ 84e:	75 f0                	jne    840 <strncpy+0x20>
+ 850:	eb 54                	jmp    8a6 <strncpy+0x86>
+ 852:	31 d2                	xor    %edx,%edx
+ 854:	39 ca                	cmp    %ecx,%edx
+ 856:	7d 4e                	jge    8a6 <strncpy+0x86>
+ 858:	89 cf                	mov    %ecx,%edi
+ 85a:	29 d7                	sub    %edx,%edi
+ 85c:	89 d6                	mov    %edx,%esi
+ 85e:	f7 d6                	not    %esi
+ 860:	01 ce                	add    %ecx,%esi
+ 862:	83 e7 07             	and    $0x7,%edi
+ 865:	74 11                	je     878 <strncpy+0x58>
+ 867:	90                   	nop
+ 868:	90                   	nop
+ 869:	90                   	nop
+ 86a:	90                   	nop
+ 86b:	90                   	nop
+ 86c:	90                   	nop
+ 86d:	90                   	nop
+ 86e:	90                   	nop
+ 86f:	90                   	nop
+ 870:	c6 04 10 00          	movb   $0x0,(%eax,%edx,1)
+ 874:	42                   	inc    %edx
+ 875:	4f                   	dec    %edi
+ 876:	75 f8                	jne    870 <strncpy+0x50>
+ 878:	83 fe 07             	cmp    $0x7,%esi
+ 87b:	72 29                	jb     8a6 <strncpy+0x86>
+ 87d:	29 d1                	sub    %edx,%ecx
+ 87f:	8d 54 02 07          	lea    0x7(%edx,%eax,1),%edx
+ 883:	90                   	nop
+ 884:	90                   	nop
+ 885:	90                   	nop
+ 886:	90                   	nop
+ 887:	90                   	nop
+ 888:	90                   	nop
+ 889:	90                   	nop
+ 88a:	90                   	nop
+ 88b:	90                   	nop
+ 88c:	90                   	nop
+ 88d:	90                   	nop
+ 88e:	90                   	nop
+ 88f:	90                   	nop
+ 890:	c7 42 f9 00 00 00 00 	movl   $0x0,-0x7(%edx)
+ 897:	c7 42 fd 00 00 00 00 	movl   $0x0,-0x3(%edx)
+ 89e:	83 c2 08             	add    $0x8,%edx
+ 8a1:	83 c1 f8             	add    $0xfffffff8,%ecx
+ 8a4:	75 ea                	jne    890 <strncpy+0x70>
+ 8a6:	5e                   	pop    %esi
+ 8a7:	5f                   	pop    %edi
+ 8a8:	5b                   	pop    %ebx
+ 8a9:	c3                   	ret    
+ 8aa:	90                   	nop
+ 8ab:	90                   	nop
+ 8ac:	90                   	nop
+ 8ad:	90                   	nop
+ 8ae:	90                   	nop
+ 8af:	90                   	nop
+
+000008b0 <strcmp>:
+ 8b0:	8b 4c 24 08          	mov    0x8(%esp),%ecx
+ 8b4:	8b 54 24 04          	mov    0x4(%esp),%edx
+ 8b8:	0f b6 02             	movzbl (%edx),%eax
+ 8bb:	84 c0                	test   %al,%al
+ 8bd:	74 0e                	je     8cd <strcmp+0x1d>
+ 8bf:	42                   	inc    %edx
+ 8c0:	3a 01                	cmp    (%ecx),%al
+ 8c2:	75 0b                	jne    8cf <strcmp+0x1f>
+ 8c4:	41                   	inc    %ecx
+ 8c5:	0f b6 02             	movzbl (%edx),%eax
+ 8c8:	42                   	inc    %edx
+ 8c9:	84 c0                	test   %al,%al
+ 8cb:	75 f3                	jne    8c0 <strcmp+0x10>
+ 8cd:	31 c0                	xor    %eax,%eax
+ 8cf:	0f b6 c0             	movzbl %al,%eax
+ 8d2:	0f b6 09             	movzbl (%ecx),%ecx
+ 8d5:	29 c8                	sub    %ecx,%eax
+ 8d7:	c3                   	ret    
+ 8d8:	90                   	nop
+ 8d9:	90                   	nop
+ 8da:	90                   	nop
+ 8db:	90                   	nop
+ 8dc:	90                   	nop
+ 8dd:	90                   	nop
+ 8de:	90                   	nop
+ 8df:	90                   	nop
+
+000008e0 <strncmp>:
+ 8e0:	53                   	push   %ebx
+ 8e1:	57                   	push   %edi
+ 8e2:	56                   	push   %esi
+ 8e3:	8b 4c 24 18          	mov    0x18(%esp),%ecx
+ 8e7:	85 c9                	test   %ecx,%ecx
+ 8e9:	7e 30                	jle    91b <strncmp+0x3b>
+ 8eb:	8b 54 24 14          	mov    0x14(%esp),%edx
+ 8ef:	8b 74 24 10          	mov    0x10(%esp),%esi
+ 8f3:	49                   	dec    %ecx
+ 8f4:	31 ff                	xor    %edi,%edi
+ 8f6:	90                   	nop
+ 8f7:	90                   	nop
+ 8f8:	90                   	nop
+ 8f9:	90                   	nop
+ 8fa:	90                   	nop
+ 8fb:	90                   	nop
+ 8fc:	90                   	nop
+ 8fd:	90                   	nop
+ 8fe:	90                   	nop
+ 8ff:	90                   	nop
+ 900:	0f b6 1c 3e          	movzbl (%esi,%edi,1),%ebx
+ 904:	0f b6 04 3a          	movzbl (%edx,%edi,1),%eax
+ 908:	38 c3                	cmp    %al,%bl
+ 90a:	75 13                	jne    91f <strncmp+0x3f>
+ 90c:	31 c0                	xor    %eax,%eax
+ 90e:	85 db                	test   %ebx,%ebx
+ 910:	74 11                	je     923 <strncmp+0x43>
+ 912:	39 f9                	cmp    %edi,%ecx
+ 914:	8d 7f 01             	lea    0x1(%edi),%edi
+ 917:	75 e7                	jne    900 <strncmp+0x20>
+ 919:	eb 08                	jmp    923 <strncmp+0x43>
+ 91b:	31 c0                	xor    %eax,%eax
+ 91d:	eb 04                	jmp    923 <strncmp+0x43>
+ 91f:	29 c3                	sub    %eax,%ebx
+ 921:	89 d8                	mov    %ebx,%eax
+ 923:	5e                   	pop    %esi
+ 924:	5f                   	pop    %edi
+ 925:	5b                   	pop    %ebx
+ 926:	c3                   	ret    
+ 927:	90                   	nop
+ 928:	90                   	nop
+ 929:	90                   	nop
+ 92a:	90                   	nop
+ 92b:	90                   	nop
+ 92c:	90                   	nop
+ 92d:	90                   	nop
+ 92e:	90                   	nop
+ 92f:	90                   	nop
+
+00000930 <strcat>:
+ 930:	53                   	push   %ebx
+ 931:	56                   	push   %esi
+ 932:	8b 4c 24 10          	mov    0x10(%esp),%ecx
+ 936:	8b 44 24 0c          	mov    0xc(%esp),%eax
+ 93a:	89 c2                	mov    %eax,%edx
+ 93c:	90                   	nop
+ 93d:	90                   	nop
+ 93e:	90                   	nop
+ 93f:	90                   	nop
+ 940:	80 3a 00             	cmpb   $0x0,(%edx)
+ 943:	8d 52 01             	lea    0x1(%edx),%edx
+ 946:	75 f8                	jne    940 <strcat+0x10>
+ 948:	31 f6                	xor    %esi,%esi
+ 94a:	90                   	nop
+ 94b:	90                   	nop
+ 94c:	90                   	nop
+ 94d:	90                   	nop
+ 94e:	90                   	nop
+ 94f:	90                   	nop
+ 950:	0f b6 1c 31          	movzbl (%ecx,%esi,1),%ebx
+ 954:	88 5c 32 ff          	mov    %bl,-0x1(%edx,%esi,1)
+ 958:	46                   	inc    %esi
+ 959:	84 db                	test   %bl,%bl
+ 95b:	75 f3                	jne    950 <strcat+0x20>
+ 95d:	5e                   	pop    %esi
+ 95e:	5b                   	pop    %ebx
+ 95f:	c3                   	ret    
+
+00000960 <memcpy>:
+ 960:	53                   	push   %ebx
+ 961:	57                   	push   %edi
+ 962:	56                   	push   %esi
+ 963:	8b 74 24 18          	mov    0x18(%esp),%esi
+ 967:	8b 44 24 10          	mov    0x10(%esp),%eax
+ 96b:	85 f6                	test   %esi,%esi
+ 96d:	7e 6d                	jle    9dc <memcpy+0x7c>
+ 96f:	8b 4c 24 14          	mov    0x14(%esp),%ecx
+ 973:	89 f2                	mov    %esi,%edx
+ 975:	83 e2 03             	and    $0x3,%edx
+ 978:	31 ff                	xor    %edi,%edi
+ 97a:	83 fe 04             	cmp    $0x4,%esi
+ 97d:	72 3a                	jb     9b9 <memcpy+0x59>
+ 97f:	83 e6 fc             	and    $0xfffffffc,%esi
+ 982:	31 ff                	xor    %edi,%edi
+ 984:	90                   	nop
+ 985:	90                   	nop
+ 986:	90                   	nop
+ 987:	90                   	nop
+ 988:	90                   	nop
+ 989:	90                   	nop
+ 98a:	90                   	nop
+ 98b:	90                   	nop
+ 98c:	90                   	nop
+ 98d:	90                   	nop
+ 98e:	90                   	nop
+ 98f:	90                   	nop
+ 990:	0f b6 1c 39          	movzbl (%ecx,%edi,1),%ebx
+ 994:	88 1c 38             	mov    %bl,(%eax,%edi,1)
+ 997:	0f b6 5c 39 01       	movzbl 0x1(%ecx,%edi,1),%ebx
+ 99c:	88 5c 38 01          	mov    %bl,0x1(%eax,%edi,1)
+ 9a0:	0f b6 5c 39 02       	movzbl 0x2(%ecx,%edi,1),%ebx
+ 9a5:	88 5c 38 02          	mov    %bl,0x2(%eax,%edi,1)
+ 9a9:	0f b6 5c 39 03       	movzbl 0x3(%ecx,%edi,1),%ebx
+ 9ae:	88 5c 38 03          	mov    %bl,0x3(%eax,%edi,1)
+ 9b2:	83 c7 04             	add    $0x4,%edi
+ 9b5:	39 fe                	cmp    %edi,%esi
+ 9b7:	75 d7                	jne    990 <memcpy+0x30>
+ 9b9:	85 d2                	test   %edx,%edx
+ 9bb:	74 1f                	je     9dc <memcpy+0x7c>
+ 9bd:	8d 34 38             	lea    (%eax,%edi,1),%esi
+ 9c0:	01 f9                	add    %edi,%ecx
+ 9c2:	31 ff                	xor    %edi,%edi
+ 9c4:	90                   	nop
+ 9c5:	90                   	nop
+ 9c6:	90                   	nop
+ 9c7:	90                   	nop
+ 9c8:	90                   	nop
+ 9c9:	90                   	nop
+ 9ca:	90                   	nop
+ 9cb:	90                   	nop
+ 9cc:	90                   	nop
+ 9cd:	90                   	nop
+ 9ce:	90                   	nop
+ 9cf:	90                   	nop
+ 9d0:	0f b6 1c 39          	movzbl (%ecx,%edi,1),%ebx
+ 9d4:	88 1c 3e             	mov    %bl,(%esi,%edi,1)
+ 9d7:	47                   	inc    %edi
+ 9d8:	39 fa                	cmp    %edi,%edx
+ 9da:	75 f4                	jne    9d0 <memcpy+0x70>
+ 9dc:	5e                   	pop    %esi
+ 9dd:	5f                   	pop    %edi
+ 9de:	5b                   	pop    %ebx
+ 9df:	c3                   	ret    
+
+000009e0 <memset>:
+ 9e0:	57                   	push   %edi
+ 9e1:	56                   	push   %esi
+ 9e2:	8b 7c 24 14          	mov    0x14(%esp),%edi
+ 9e6:	8b 44 24 0c          	mov    0xc(%esp),%eax
+ 9ea:	85 ff                	test   %edi,%edi
+ 9ec:	7e 58                	jle    a46 <memset+0x66>
+ 9ee:	8b 4c 24 10          	mov    0x10(%esp),%ecx
+ 9f2:	89 fa                	mov    %edi,%edx
+ 9f4:	83 e2 07             	and    $0x7,%edx
+ 9f7:	31 f6                	xor    %esi,%esi
+ 9f9:	83 ff 08             	cmp    $0x8,%edi
+ 9fc:	72 38                	jb     a36 <memset+0x56>
+ 9fe:	83 e7 f8             	and    $0xfffffff8,%edi
+ a01:	31 f6                	xor    %esi,%esi
+ a03:	90                   	nop
+ a04:	90                   	nop
+ a05:	90                   	nop
+ a06:	90                   	nop
+ a07:	90                   	nop
+ a08:	90                   	nop
+ a09:	90                   	nop
+ a0a:	90                   	nop
+ a0b:	90                   	nop
+ a0c:	90                   	nop
+ a0d:	90                   	nop
+ a0e:	90                   	nop
+ a0f:	90                   	nop
+ a10:	88 0c 30             	mov    %cl,(%eax,%esi,1)
+ a13:	88 4c 30 01          	mov    %cl,0x1(%eax,%esi,1)
+ a17:	88 4c 30 02          	mov    %cl,0x2(%eax,%esi,1)
+ a1b:	88 4c 30 03          	mov    %cl,0x3(%eax,%esi,1)
+ a1f:	88 4c 30 04          	mov    %cl,0x4(%eax,%esi,1)
+ a23:	88 4c 30 05          	mov    %cl,0x5(%eax,%esi,1)
+ a27:	88 4c 30 06          	mov    %cl,0x6(%eax,%esi,1)
+ a2b:	88 4c 30 07          	mov    %cl,0x7(%eax,%esi,1)
+ a2f:	83 c6 08             	add    $0x8,%esi
+ a32:	39 f7                	cmp    %esi,%edi
+ a34:	75 da                	jne    a10 <memset+0x30>
+ a36:	85 d2                	test   %edx,%edx
+ a38:	74 0c                	je     a46 <memset+0x66>
+ a3a:	01 c6                	add    %eax,%esi
+ a3c:	90                   	nop
+ a3d:	90                   	nop
+ a3e:	90                   	nop
+ a3f:	90                   	nop
+ a40:	88 0e                	mov    %cl,(%esi)
+ a42:	46                   	inc    %esi
+ a43:	4a                   	dec    %edx
+ a44:	75 fa                	jne    a40 <memset+0x60>
+ a46:	5e                   	pop    %esi
+ a47:	5f                   	pop    %edi
+ a48:	c3                   	ret    
+ a49:	90                   	nop
+ a4a:	90                   	nop
+ a4b:	90                   	nop
+ a4c:	90                   	nop
+ a4d:	90                   	nop
+ a4e:	90                   	nop
+ a4f:	90                   	nop
+
+00000a50 <strdup>:
+ a50:	55                   	push   %ebp
+ a51:	53                   	push   %ebx
+ a52:	57                   	push   %edi
+ a53:	56                   	push   %esi
+ a54:	83 ec 0c             	sub    $0xc,%esp
+ a57:	31 d2                	xor    %edx,%edx
+ a59:	8b 44 24 20          	mov    0x20(%esp),%eax
+ a5d:	90                   	nop
+ a5e:	90                   	nop
+ a5f:	90                   	nop
+ a60:	80 3c 10 00          	cmpb   $0x0,(%eax,%edx,1)
+ a64:	8d 52 01             	lea    0x1(%edx),%edx
+ a67:	75 f7                	jne    a60 <strdup+0x10>
+ a69:	8d 7a ff             	lea    -0x1(%edx),%edi
+ a6c:	80 3d 00 00 00 00 00 	cmpb   $0x0,0x0
+ a73:	75 1b                	jne    a90 <strdup+0x40>
+ a75:	c7 05 10 00 00 00 f8 	movl   $0xfff8,0x10
+ a7c:	ff 00 00 
+ a7f:	c7 05 14 00 00 00 00 	movl   $0x0,0x14
+ a86:	00 00 00 
+ a89:	c6 05 00 00 00 00 01 	movb   $0x1,0x0
+ a90:	89 fe                	mov    %edi,%esi
+ a92:	81 e6 f8 ff ff 7f    	and    $0x7ffffff8,%esi
+ a98:	8d ae 20 00 00 00    	lea    0x20(%esi),%ebp
+ a9e:	31 c0                	xor    %eax,%eax
+ aa0:	81 fd 10 00 01 00    	cmp    $0x10010,%ebp
+ aa6:	0f 87 ef 00 00 00    	ja     b9b <strdup+0x14b>
+ aac:	8d 5e 08             	lea    0x8(%esi),%ebx
+ aaf:	83 3d 14 00 00 00 00 	cmpl   $0x0,0x14
+ ab6:	8b 0d 10 00 00 00    	mov    0x10,%ecx
+ abc:	89 1c 24             	mov    %ebx,(%esp)
+ abf:	89 74 24 04          	mov    %esi,0x4(%esp)
+ ac3:	75 10                	jne    ad5 <strdup+0x85>
+ ac5:	39 d9                	cmp    %ebx,%ecx
+ ac7:	72 0c                	jb     ad5 <strdup+0x85>
+ ac9:	bb 10 00 00 00       	mov    $0x10,%ebx
+ ace:	b8 18 00 00 00       	mov    $0x18,%eax
+ ad3:	eb 41                	jmp    b16 <strdup+0xc6>
+ ad5:	89 7c 24 08          	mov    %edi,0x8(%esp)
+ ad9:	bb 10 00 00 00       	mov    $0x10,%ebx
+ ade:	90                   	nop
+ adf:	90                   	nop
+ ae0:	89 df                	mov    %ebx,%edi
+ ae2:	01 cb                	add    %ecx,%ebx
+ ae4:	8b 2c 24             	mov    (%esp),%ebp
+ ae7:	8d 6c 1d 10          	lea    0x10(%ebp,%ebx,1),%ebp
+ aeb:	81 fd 10 00 01 00    	cmp    $0x10010,%ebp
+ af1:	0f 87 a4 00 00 00    	ja     b9b <strdup+0x14b>
+ af7:	89 ce                	mov    %ecx,%esi
+ af9:	8d 5c 39 08          	lea    0x8(%ecx,%edi,1),%ebx
+ afd:	83 7b 04 00          	cmpl   $0x0,0x4(%ebx)
+ b01:	8b 0b                	mov    (%ebx),%ecx
+ b03:	75 db                	jne    ae0 <strdup+0x90>
+ b05:	3b 0c 24             	cmp    (%esp),%ecx
+ b08:	72 d6                	jb     ae0 <strdup+0x90>
+ b0a:	8d 44 3e 10          	lea    0x10(%esi,%edi,1),%eax
+ b0e:	8b 7c 24 08          	mov    0x8(%esp),%edi
+ b12:	8b 74 24 04          	mov    0x4(%esp),%esi
+ b16:	83 c6 18             	add    $0x18,%esi
+ b19:	39 f1                	cmp    %esi,%ecx
+ b1b:	72 16                	jb     b33 <strdup+0xe3>
+ b1d:	2b 4c 24 04          	sub    0x4(%esp),%ecx
+ b21:	83 c1 f0             	add    $0xfffffff0,%ecx
+ b24:	89 4d 00             	mov    %ecx,0x0(%ebp)
+ b27:	c7 45 04 00 00 00 00 	movl   $0x0,0x4(%ebp)
+ b2e:	8b 34 24             	mov    (%esp),%esi
+ b31:	89 33                	mov    %esi,(%ebx)
+ b33:	c7 43 04 01 00 00 00 	movl   $0x1,0x4(%ebx)
+ b3a:	31 f6                	xor    %esi,%esi
+ b3c:	83 ff 03             	cmp    $0x3,%edi
+ b3f:	8b 4c 24 20          	mov    0x20(%esp),%ecx
+ b43:	72 36                	jb     b7b <strdup+0x12b>
+ b45:	89 d6                	mov    %edx,%esi
+ b47:	83 e6 fc             	and    $0xfffffffc,%esi
+ b4a:	89 f7                	mov    %esi,%edi
+ b4c:	31 f6                	xor    %esi,%esi
+ b4e:	90                   	nop
+ b4f:	90                   	nop
+ b50:	0f b6 1c 31          	movzbl (%ecx,%esi,1),%ebx
+ b54:	88 1c 30             	mov    %bl,(%eax,%esi,1)
+ b57:	0f b6 5c 31 01       	movzbl 0x1(%ecx,%esi,1),%ebx
+ b5c:	88 5c 30 01          	mov    %bl,0x1(%eax,%esi,1)
+ b60:	0f b6 5c 31 02       	movzbl 0x2(%ecx,%esi,1),%ebx
+ b65:	88 5c 30 02          	mov    %bl,0x2(%eax,%esi,1)
+ b69:	0f b6 5c 31 03       	movzbl 0x3(%ecx,%esi,1),%ebx
+ b6e:	88 5c 30 03          	mov    %bl,0x3(%eax,%esi,1)
+ b72:	83 c6 04             	add    $0x4,%esi
+ b75:	89 fb                	mov    %edi,%ebx
+ b77:	39 f7                	cmp    %esi,%edi
+ b79:	75 d5                	jne    b50 <strdup+0x100>
+ b7b:	f6 c2 03             	test   $0x3,%dl
+ b7e:	74 1b                	je     b9b <strdup+0x14b>
+ b80:	83 e2 03             	and    $0x3,%edx
+ b83:	90                   	nop
+ b84:	90                   	nop
+ b85:	90                   	nop
+ b86:	90                   	nop
+ b87:	90                   	nop
+ b88:	90                   	nop
+ b89:	90                   	nop
+ b8a:	90                   	nop
+ b8b:	90                   	nop
+ b8c:	90                   	nop
+ b8d:	90                   	nop
+ b8e:	90                   	nop
+ b8f:	90                   	nop
+ b90:	0f b6 1c 31          	movzbl (%ecx,%esi,1),%ebx
+ b94:	88 1c 30             	mov    %bl,(%eax,%esi,1)
+ b97:	46                   	inc    %esi
+ b98:	4a                   	dec    %edx
+ b99:	75 f5                	jne    b90 <strdup+0x140>
+ b9b:	83 c4 0c             	add    $0xc,%esp
+ b9e:	5e                   	pop    %esi
+ b9f:	5f                   	pop    %edi
+ ba0:	5b                   	pop    %ebx
+ ba1:	5d                   	pop    %ebp
+ ba2:	c3                   	ret    
+ ba3:	90                   	nop
+ ba4:	90                   	nop
+ ba5:	90                   	nop
+ ba6:	90                   	nop
+ ba7:	90                   	nop
+ ba8:	90                   	nop
+ ba9:	90                   	nop
+ baa:	90                   	nop
+ bab:	90                   	nop
+ bac:	90                   	nop
+ bad:	90                   	nop
+ bae:	90                   	nop
+ baf:	90                   	nop
+
+00000bb0 <strchr>:
+ bb0:	8b 44 24 04          	mov    0x4(%esp),%eax
+ bb4:	0f be 4c 24 08       	movsbl 0x8(%esp),%ecx
+ bb9:	0f be 10             	movsbl (%eax),%edx
+ bbc:	39 d1                	cmp    %edx,%ecx
+ bbe:	74 0d                	je     bcd <strchr+0x1d>
+ bc0:	84 d2                	test   %dl,%dl
+ bc2:	74 0a                	je     bce <strchr+0x1e>
+ bc4:	0f be 50 01          	movsbl 0x1(%eax),%edx
+ bc8:	40                   	inc    %eax
+ bc9:	39 d1                	cmp    %edx,%ecx
+ bcb:	75 f3                	jne    bc0 <strchr+0x10>
+ bcd:	c3                   	ret    
+ bce:	31 c0                	xor    %eax,%eax
+ bd0:	c3                   	ret    

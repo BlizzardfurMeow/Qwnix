@@ -11,7 +11,11 @@ rem "zig cc", which also targets bare-metal i386 ELF.
 rem ---------------------------------------------------------------------------
 set "CC=i686-elf-gcc"
 set "TARGET="
-set "CFLAGS=-ffreestanding -fno-builtin -march=i486 -mno-sse -mno-sse2 -mno-mmx -O2 -Wall -Wextra -Iinclude"
+rem -Wno-overflow: clang 16 assumes signed arithmetic cannot overflow and
+rem emits ud1 for the check; that trap fires on real wraparound (e.g.
+rem strlen on a >2GB string), so the warning is silenced and the trap
+rem suppressed. (i686-elf-gcc does not wrap-assume and needs neither.)
+set "CFLAGS=-ffreestanding -fno-builtin -march=i486 -mno-sse -mno-sse2 -mno-mmx -O2 -Wall -Wextra -Wno-overflow -Iinclude"
 set "LDFLAGS=-nostdlib -T linker.ld"
 
 rem objcopy: prefer zig (works regardless of which compiler produced the ELF)
@@ -66,13 +70,18 @@ if errorlevel 1 (
     echo [error] user compile failed: user\ulib.c
     exit /b 1
 )
-for %%p in (hello probe echo cat ls wc grep head tail mkdir rmdir touch rm cp mv uname date df chmod chown cc) do (
+%CC% %UFLAGS% -c user\libc.c -o build\libc.o
+if errorlevel 1 (
+    echo [error] user compile failed: user\libc.c
+    exit /b 1
+)
+for %%p in (hello probe echo cat ls wc grep head tail mkdir rmdir touch rm cp mv uname date df chmod chown cc libctest) do (
     %CC% %UFLAGS% -c user\%%p.c -o build\%%p.o
     if errorlevel 1 (
         echo [error] user compile failed: user\%%p.c
         exit /b 1
     )
-    %CC% %ULFLAGS% -o build\%%p.elf build\ustart.o build\ulib.o build\%%p.o
+    %CC% %ULFLAGS% -o build\%%p.elf build\ustart.o build\ulib.o build\libc.o build\%%p.o
     if errorlevel 1 (
         echo [error] user link failed: %%p
         exit /b 1

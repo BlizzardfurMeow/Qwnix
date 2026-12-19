@@ -7,8 +7,11 @@ reboots** — on USB sticks, IDE/SATA disks and QEMU images alike — a shell
 with unix-style tools, a full-screen text editor, **multiuser support**
 (`/etc/passwd` with hashed passwords, `su`, owner/group/other mode bits),
 **standalone ELF32 programs** running in ring 3 via an `int 0x81` syscall
-interface, and a **tiny C compiler** (`cc`) that builds ELF32 programs
-inside the OS.
+interface, a **tiny C compiler** (`cc`) that builds ELF32 programs
+inside the OS, **paging with preemptive multitasking** — each program runs
+in its own address space, and a hardware timer preempts and round-robins
+concurrent tasks — and a **C library** (heap allocation, formatted
+output, string helpers) linked into every program in `/bin`.
 
 ## Features
 
@@ -36,11 +39,26 @@ inside the OS.
 - **Tiny C compiler** — `cc -o OUT SRC` compiles C source to a standalone
   ELF32 executable inside the OS (recursion, arrays, pointers, loops,
   compound assignment, `sys_*` builtins)
-- **Headless self-test** — `selftest.img` exercises the whole OS (**64
+- **C library** (`user/libc.c`) — linked into every `/bin` program:
+  `malloc`/`free`/`calloc` over a 64 KiB per-program heap, `printf`/
+  `sprintf` (`%d` `%u` `%x` `%c` `%s` `%%`), and the string/memory subset
+  (`strlen`, `strcpy`, `strncpy`, `strcmp`, `strncmp`, `strcat`, `strdup`,
+  `strchr`, `memcpy`, `memset`). `printf` writes to fd 1, so shell
+  redirection and pipes apply to it
+- **Paging + preemptive multitasking** — the kernel enables paging at
+  boot; every user program runs in its own page directory (a private
+  512 KiB address space + 16 KiB stack), and a ~60 Hz timer interrupt
+  preempts and round-robins up to 4 concurrent tasks. Foreground commands
+  run as preemptable tasks; background commands (`cmd &`) run
+  concurrently and are reaped by `wait`. A faulting program is killed
+  without taking the shell down.
+- **Headless self-test** — `selftest.img` exercises the whole OS (**79
   tests**, including raw-disk persistence checks, hardware cursor
   regression, Tab completion, ring-3 ELF programs, streaming pipes,
-  permission enforcement, double-indirect large files, and the C
-  compiler end-to-end) and prints PASS/FAIL over serial
+  permission enforcement, double-indirect large files, the C compiler
+  end-to-end, preemptive multitasking with background jobs, paging
+  isolation, fault containment, and C library runtime verification) and
+  prints PASS/FAIL over serial
 - **Multiuser** — `/etc/passwd` with hashed passwords, `whoami`/`id`/
   `users`/`su` (password verified), owner/group/other rwx mode bits
   enforced on every path operation, `chmod`/`chown` tools, root bypass
@@ -187,6 +205,7 @@ Standalone ELF32 programs (live in `/bin`, run by name or path):
 | `chmod MODE F...`| change permission bits (root or owner)       |
 | `chown UID:GID F`| change owner/group (root only)               |
 | `cc -o OUT SRC`  | compile C source to an ELF32 executable      |
+| `libctest`       | C library runtime self-test (`LIBC OK`, exit 0) |
 
 ### Users and permissions
 
@@ -278,7 +297,7 @@ The default tree (rebuilt by `format`, otherwise loaded from disk):
 /bin         ELF32 programs live here (searched by the shell):
              hello, probe, echo, cat, ls, wc, grep, head, tail,
              mkdir, rmdir, touch, rm, cp, mv, uname, date, df,
-             chmod, chown, cc
+             chmod, chown, cc, libctest
 /etc         motd, passwd (user accounts, mode 0600)
 /home        user/ (owned by the demo user, uid 1000)
 /tmp         scratch space
@@ -295,7 +314,7 @@ tools/mkimage.py   assembles the bootable disk image
 tools/ext2_inspect.py  reads the ext2 region from the host side (tree,
                    inodes, bitmaps) to verify what the guest wrote
 include/           headers (types, io, string, console, keyboard, disk,
-                   ata, fs, rtc, shell)
+                   ata, fs, rtc, shell, proc, mm, sched)
 kernel/entry.asm   kernel entry: zeroes .bss, sets up stack, calls kmain
 kernel/kernel.c    kmain, banner, headless self-test
 kernel/console.c   VGA text driver, COM1 serial, kprintf, line input
@@ -313,7 +332,13 @@ kernel/fs.c        ext2 filesystem: superblock, bitmaps, inode table,
 kernel/auth.c      /etc/passwd parsing (hashed passwords), user
                    switching (whoami/id/su), FNV-1a password hashing
 kernel/proc.c      ring-3 entry, TSS, ELF32 loader, int 0x81 dispatcher
-kernel/proc_asm.asm GDT/TSS setup, IDT, ring-3 iret, int 0x81 stub
+kernel/proc_asm.asm GDT/TSS setup, IDT, ring-3 iret, int 0x81 stub,
+                   IRQ0 timer stub, scheduler resume, exception stubs
+kernel/mm.c        static 32-bit paging: kernel + per-task page
+                   directories, CR3 switch on task change
+kernel/mm.h        paging layout constants (slot/stack sizes, vbases)
+kernel/sched.c     preemptive scheduler: timer tick, round-robin, task
+                   spawn/wait/reap, exception -> task kill
 kernel/userblobs.asm  embedded ELF images of the /bin programs
 kernel/userspace.c blob table + seeding of /bin at format time
 kernel/editor.c    full-screen text editor
@@ -326,6 +351,8 @@ user/              freestanding C sources of the /bin programs
                    chmod, chown, cc)
                    cc.c is the tiny C compiler (~2100 lines): lexer,
                    recursive-descent parser, direct x86 codegen
+                   libc.c / libc.h are the C library (heap, printf/
+                   sprintf, strings); libctest.c is its runtime test
 user/qwnix.h       userspace syscall ABI (int 0x81 wrappers)
 user/start.asm     program entry: argc/argv -> main -> SYS_EXIT
 user/linker.ld     links user programs at fixed base 0x100000
@@ -333,8 +360,11 @@ user/linker.ld     links user programs at fixed base 0x100000
 
 ## Known limitations
 
-- Single-tasking: one shell, no processes/threads (ELF programs run
-  one at a time, synchronously).
+- Multitasking is preemptive round-robin over at most 4 concurrent tasks
+  (plus the shell); there is no `fork`, no shared memory between tasks,
+  and no threading. A task blocked reading stdin stalls every context
+  until input arrives, and console output from two tasks can interleave
+  mid-write.
 - Passwords use a non-cryptographic FNV-1a hash; there is no password
   change command and no group database beyond the single gid per user.
 - No sparse-file support; the per-file limit is the free space in the
@@ -355,7 +385,13 @@ user/linker.ld     links user programs at fixed base 0x100000
   syscall builtins. No `struct`/`union`, no `unsigned`/`long`, no global
   initializers beyond zero, and no function pointers. Compiled programs
   link at a fixed base (0x100000) and use the same `int 0x81` ABI as
-  hand-written ELF programs.
+  hand-written ELF programs. Programs compiled by `cc` do not link the
+  C library yet (they use the `sys_*` builtins directly).
+- The C library is a subset: `printf`/`sprintf` support `%d` `%u` `%x`
+  `%c` `%s` `%%` only — no field widths or precision; the heap is a
+  fixed 64 KiB static array per program (no `brk`/`mmap`, forward-only
+  coalescing); there is no stdio buffering, no `scanf`/`fopen`, and no
+  `errno`.
 
 ## Qwnix 0.3: Phase 2 status
 
@@ -424,7 +460,7 @@ verified end-to-end.
 
 ### Verification
 
-The selftest passes **64/64**, covering ELF ring-3 execution, the syscall
+The selftest passes **79/79**, covering ELF ring-3 execution, the syscall
 round-trip, streaming pipes, password-verified `su`, owner/group/other
 permission enforcement (including exec-bit checks and read/write/
 traversal denials), double-indirect large files (a 300 KiB file written,
@@ -434,6 +470,81 @@ write-through persistence, every /bin tool, and the tiny C compiler —
 compound assignment, `break`/`continue`, `do-while`, pointer walks) into
 an ELF32 executable, runs it in ring 3, and checks the exact output; a
 second test confirms `cc` rejects a syntax error without producing an
-output file. The serial-trace machinery used during bring-up
+output file. Multitasking coverage: timer ticks advance under load, two
+background spin programs run concurrently and are reaped by `wait`, the
+shell stays responsive throughout, and a NULL-deref program is killed
+with 'exception 14' while the shell survives and the next command runs.
+C library coverage: `libctest` runs in ring 3 exercising heap
+alloc/free/reuse, calloc zeroing, oversized-allocation failure, the
+string subset and sprintf/printf formatting; the self-test runs it as a
+task and checks its exit status, its redirected output ending in
+`LIBC OK`, and printf's stdout formatting.
+The serial-trace machinery used during bring-up
 (`trace_printf`, COM1 markers, `STUB_TRACE`) has been removed, so the
 build is warning-free and console output is clean.
+
+## Qwnix 0.4: paging and preemptive multitasking
+
+Qwnix 0.4 adds **paging** and **preemptive multitasking** on top of the
+0.3 syscall/ELF/multiuser base. Verified by the self-test and an
+interactive boot that runs commands through the keyboard.
+
+- **Paging** (`kernel/mm.c`, `kernel/mm.h`): the kernel enables paging once
+  at boot. The kernel page directory identity-maps the low 4 MB and the
+  physical task pool (16..20 MB), both supervisor-only, so ring-3 code
+  cannot touch kernel memory (any attempt faults with #PF). Each user task
+  gets its own page directory: identity 0..1 MB (supervisor) plus its
+  private 512 KiB program slot mapped at virtual 0x00100000 and a 16 KiB
+  stack at 0x00C00000, both user-accessible. Switching tasks is a CR3
+  load; the virtual layout matches the old flat layout, so programs need
+  no relinking.
+- **Preemptive multitasking** (`kernel/sched.c`, `kernel/proc_asm.asm`):
+  a ~60 Hz PIT timer (IRQ0, vector 0x20) preempts the running context. The
+  PIC is fully re-initialized at boot (ICW1..ICW4, master vector base
+  0x20) — the bootloader only masks interrupts, leaving the vector base at
+  its reset default, which would map IRQ0 onto the double-fault vector. A
+  single save/restore mechanism covers user tasks (ring-3 iret frames), the
+  shell (ring-0 frames), and first runs (a synthesized frame); the
+  scheduler round-robins over runnable tasks plus the shell. Foreground
+  commands run as tasks (`task_spawn` + `sched_wait` inside dispatch, so
+  redirection stays active), and background commands (`&`) run
+  concurrently and are reaped by `wait`.
+- **Fault containment**: a faulting user program (or a bad pointer
+  dereferenced mid-syscall) is killed by `exc_handler` with exit code 139
+  ("segfault: ... took exception 14 ... - task killed") while the shell
+  survives and the next command runs. Kernel-side faults halt.
+- **Syscall atomicity**: `in_syscall` makes syscalls atomic with respect
+  to preemption — the tick never switches context mid-dispatch, since the
+  fd table and filesystem state are shared.
+
+Known scheduler limitations: a task blocked reading stdin stalls every
+context until input arrives; console output from two tasks can interleave
+mid-write; at most 4 concurrent tasks (MAX_TASKS).
+
+## Qwnix 0.4: a real C library
+
+Qwnix 0.4 also adds a **C library** (`user/libc.c`, `user/libc.h`) linked
+into every program in `/bin` — 22 programs total, including `libctest`,
+the library's own runtime self-test.
+
+- **Heap** — `malloc`/`free`/`calloc` over a fixed 64 KiB static array in
+  the program's own address space (the Qwnix ABI has no `brk`/`mmap`, so
+  each program owns its heap inside its task slot). First-fit allocation
+  with an 8-byte block header, sizes rounded to multiples of 8 (every
+  returned pointer is 8-byte aligned), block splitting when the remainder
+  fits a new block, and forward coalescing on free. Requests larger than
+  the heap return NULL rather than faulting.
+- **Formatted output** — `printf` and `sprintf` share one formatter
+  (`%d`, `%u`, `%x`, `%c`, `%s`, `%%`; no widths/precision). `printf`
+  writes to fd 1, so shell redirection and pipes apply to it; `sprintf`
+  writes to a caller-sized buffer and returns the length.
+- **Strings/memory** — `strlen`, `strcpy`, `strncpy` (copy, then NUL-pad
+  up to `n`), `strcmp`, `strncmp`, `strcat`, `strdup`, `strchr`,
+  `memcpy`, `memset` under the standard names.
+- **Verification** — `libctest` (seeded into `/bin`) exercises all of the
+  above and prints `LIBC OK` / exits 0 when every check passes; the
+  self-test runs it as a ring-3 task and checks the exit status and the
+  redirected output. Selftest: **79/79**.
+
+`cc`-compiled programs do not link the library yet — deferred to a later
+milestone (they call the `sys_*` builtins directly).

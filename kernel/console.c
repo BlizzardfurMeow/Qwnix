@@ -597,3 +597,4 @@ void kprintf(const char *fmt, ...)
 
     console_write(printf_buf, printf_pos);
 }
+

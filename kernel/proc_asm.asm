@@ -1,21 +1,31 @@
-; Qwnix process assembly: int 0x81 syscall stub + ring-3 entry.
+; Qwnix process assembly (Qwnix 0.4): int 0x81 syscall stub, IRQ0 timer
+; stub, CPU exception stubs, and the scheduler resume path.
 ;
 ; When a ring-3 program executes int 0x81, the CPU pushes SS/ESP/EFLAGS/CS/EIP
-; (software interrupts push no error code). The stub adds a dummy error code,
-; saves the GPRs, calls the C dispatcher, then either irets back into the
-; program or - if SYS_EXIT set the exit flag - unwinds to the kernel.
+; (software interrupts push no error code). The stub saves the GPRs, calls
+; the C dispatcher, then either irets back into the program or - if SYS_EXIT
+; set the exit flag - hands off to sched_task_exit, which retires the task
+; and switches to the next one.
 ;
-; NB: the vector is 0x81, not 0x80. Intel reserves 0x80 as the double-fault
-; vector; QEMU's TCG decodes int 0x80 as a far CALL, which corrupts the stack
-; before the gate is even dispatched. 0x81 is a normal software interrupt.
+; The IRQ0 stub (vector 0x20) saves the same six GPRs and calls sched_tick;
+; sched_resume restores any saved context - a preempted task, the preempted
+; shell, or a first-run task with a synthesized frame - by loading ESP from
+; next_esp, popping the GPRs and iret-ing. One shape fits all three: the
+; CPU frame above the GPR block is a 5-word ring-3 frame (privilege
+; transition), a 3-word ring-0 frame (no transition), or the synthesized
+; frame sched.c writes for a task's first run.
 ;
-; proc_enter_ring3(entry, esp) builds the ring-3 iret frame and jumps to the
-; program. The saved kernel stack pointer is stashed in proc_return_esp so
-; the exit path can return to proc_run.
+; NB: the syscall vector is 0x81, not 0x80. Intel reserves 0x80 as the
+; double-fault vector; QEMU's TCG decodes int 0x80 as a far CALL, which
+; corrupts the stack before the gate is even dispatched.
 
 section .text
 extern syscall_dispatch
 extern proc_exited
+extern sched_tick
+extern sched_task_exit
+extern next_esp
+extern exc_handler
 
 ; ------------------------------------------------------------------
 ; int 0x81 stub
@@ -59,55 +69,88 @@ idt_stub_0x80:
     iret
 
 .exit_path:
-    add esp, 24           ; 6 GPRs
-    add esp, 12           ; int frame: EIP/CS/EFLAGS (ring 0) or EIP/CS/EFLAGS/ESP/SS (ring 3)
-    jmp proc_exit_path
+    ; Drop the saved GPRs so esp points at the int frame, then retire
+    ; the task and switch to the next context.
+    add esp, 24
+    jmp sched_task_exit
 
 ; ------------------------------------------------------------------
-; proc_enter_ring3(entry, esp)
+; IRQ0 (PIT timer) stub - vector 0x20, DPL 0
 ; ------------------------------------------------------------------
-global proc_enter_ring3
-proc_enter_ring3:
-    push ebp
-    mov ebp, esp
+global idt_stub_irq0
+idt_stub_irq0:
+    push eax
+    push ebx
+    push ecx
+    push edx
+    push esi
+    push edi
 
-    mov [proc_return_esp], esp
+    ; The CPU's interrupt frame sits just above the GPR block:
+    ;   ring 3: [EIP][CS][EFLAGS][ESP][SS]  (frame pushed SS..EIP)
+    ;   ring 0: [EIP][CS][EFLAGS]
+    ; In both layouts EIP is at [esp+24] and CS at [esp+28].
+    mov ecx, [esp + 28]
+    and ecx, 3                 ; 0 = interrupted kernel code, 3 = user code
+    lea eax, [esp]             ; pointer to the saved GPR block
+    push eax                   ; arg 2: gprs
+    push ecx                   ; arg 1: from_user
+    call sched_tick
+    add esp, 8
 
-    ; iret frame: EIP, CS, EFLAGS, ESP, SS (pushed in reverse order).
-    ; NB: the order matters - iret pops EIP, CS, EFLAGS, ESP, SS in that
-    ; sequence, so the pushes must be SS, ESP, EFLAGS, CS, EIP.
-    ; SS and CS must be RPL=3 for the CPU to allow the ring-3 transition.
-    ;
-    ; cdecl frame: [ebp+4]=return address, [ebp+8]=entry (1st arg),
-    ; [ebp+12]=esp (2nd arg).  The EIP slot takes the entry and the ESP
-    ; slot takes the user stack pointer.
-    push dword 0x2B       ; SS  = user data (0x28 | RPL 3)
-    push dword [ebp + 12] ; ESP = user stack (2nd arg)
-    push dword 0x202      ; EFLAGS: IF=1, reserved bit 1 set
-    push dword 0x23       ; CS  = user code (0x20 | RPL 3)
-    push dword [ebp + 8]  ; EIP = entry (1st arg)
-
-    mov ax, 0x28
-    mov ds, ax
-    mov es, ax
-    mov fs, ax
-    mov gs, ax
-
+    ; Reached only when no context switch happened: restore and iret
+    ; back to the interrupted code (ring-0 or ring-3, IF restored
+    ; from the frame).
+    pop edi
+    pop esi
+    pop edx
+    pop ecx
+    pop ebx
+    pop eax
     iret
 
 ; ------------------------------------------------------------------
-; proc_exit_path: unwind to proc_run's caller after SYS_EXIT
+; sched_resume: switch to the context sched.c prepared.
+; Loads ESP from next_esp (the saved GPR block), pops the six GPRs in
+; the stub's push order, and irets through the frame above them.
 ; ------------------------------------------------------------------
-global proc_exit_path
-proc_exit_path:
-    mov esp, [proc_return_esp]
-    pop ebp
-    ret
+global sched_resume
+sched_resume:
+    mov esp, dword [next_esp]
+    pop edi
+    pop esi
+    pop edx
+    pop ecx
+    pop ebx
+    pop eax
+    iret
 
-; Static IDT table: 256 entries. Gate 0x81 -> idt_stub_0x80 (DPL 3) for
-; syscalls. All other vectors all-zero.
-; Gates are patched at runtime by proc_idt_init() because the stubs are
-; above 64 KiB and nasm cannot emit the 16-bit relocation.
+; ------------------------------------------------------------------
+; CPU exception stubs, vectors 0..31.
+; Each records the interrupted code's privilege (from the CS slot:
+; [esp+8] when the vector pushes an error code, [esp+4] otherwise)
+; plus the vector number, then calls exc_handler - which kills the
+; faulting task and switches, or prints and halts.
+; ------------------------------------------------------------------
+%macro EXCSTUB 2
+    section .text
+exc_stub_%1:
+    mov eax, [esp + %2]
+    and eax, 3
+    push eax              ; from_user
+    push dword %1         ; vector
+    call exc_handler
+    add esp, 8
+    cli
+    hlt
+    jmp short $
+    section .data
+    dd exc_stub_%1
+%endmacro
+
+; ------------------------------------------------------------------
+; IDT table: 256 entries, patched at runtime by proc_idt_init().
+; ------------------------------------------------------------------
 section .data
 global qwnix_idt
 qwnix_idt:
@@ -120,5 +163,17 @@ qwnix_idt:
     ; Vectors 0x82 through 0xFF: all-zero (126 * 8 = 1008 bytes)
     times 126 * 8 db 0
 
-section .bss
-proc_return_esp: resd 1
+; Exception stub addresses, one dd per vector 0..31. proc_idt_init()
+; copies these into the IDT gates (the stubs live above 64 KiB, where
+; nasm cannot emit the gate's split offset directly).
+global exc_stub_table
+exc_stub_table:
+%assign v 0
+%rep 32
+    %assign ec 4
+    %if v == 8 or v == 10 or v == 11 or v == 12 or v == 13 or v == 14
+        %assign ec 8        ; vectors that push an error code
+    %endif
+    EXCSTUB v, ec
+    %assign v v + 1
+%endrep

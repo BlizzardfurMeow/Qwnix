@@ -49,6 +49,8 @@ global blob_chown_start
 global blob_chown_end
 global blob_cc_start
 global blob_cc_end
+global blob_libctest_start
+global blob_libctest_end
 
 blob_hello_start:
     incbin "build/hello.elf"
@@ -133,3 +135,7 @@ blob_chown_end:
 blob_cc_start:
     incbin "build/cc.elf"
 blob_cc_end:
+
+blob_libctest_start:
+    incbin "build/libctest.elf"
+blob_libctest_end:

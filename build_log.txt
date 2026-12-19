@@ -2,15 +2,47 @@
 [info] compiler: zig cc
 [USER] user programs
 [NASM] boot\boot1.asm boot\boot2.asm kernel\entry.asm
+kernel\proc_asm.asm:174: warning: trailing garbage after expression ignored [-w+pp-trailing]
+kernel\proc_asm.asm:174: warning: trailing garbage after expression ignored [-w+pp-trailing]
+kernel\proc_asm.asm:174: warning: trailing garbage after expression ignored [-w+pp-trailing]
+kernel\proc_asm.asm:174: warning: trailing garbage after expression ignored [-w+pp-trailing]
+kernel\proc_asm.asm:174: warning: trailing garbage after expression ignored [-w+pp-trailing]
+kernel\proc_asm.asm:174: warning: trailing garbage after expression ignored [-w+pp-trailing]
+kernel\proc_asm.asm:174: warning: trailing garbage after expression ignored [-w+pp-trailing]
+kernel\proc_asm.asm:174: warning: trailing garbage after expression ignored [-w+pp-trailing]
+kernel\proc_asm.asm:174: warning: trailing garbage after expression ignored [-w+pp-trailing]
+kernel\proc_asm.asm:174: warning: trailing garbage after expression ignored [-w+pp-trailing]
+kernel\proc_asm.asm:174: warning: trailing garbage after expression ignored [-w+pp-trailing]
+kernel\proc_asm.asm:174: warning: trailing garbage after expression ignored [-w+pp-trailing]
+kernel\proc_asm.asm:174: warning: trailing garbage after expression ignored [-w+pp-trailing]
+kernel\proc_asm.asm:174: warning: trailing garbage after expression ignored [-w+pp-trailing]
+kernel\proc_asm.asm:174: warning: trailing garbage after expression ignored [-w+pp-trailing]
+kernel\proc_asm.asm:174: warning: trailing garbage after expression ignored [-w+pp-trailing]
+kernel\proc_asm.asm:174: warning: trailing garbage after expression ignored [-w+pp-trailing]
+kernel\proc_asm.asm:174: warning: trailing garbage after expression ignored [-w+pp-trailing]
+kernel\proc_asm.asm:174: warning: trailing garbage after expression ignored [-w+pp-trailing]
+kernel\proc_asm.asm:174: warning: trailing garbage after expression ignored [-w+pp-trailing]
+kernel\proc_asm.asm:174: warning: trailing garbage after expression ignored [-w+pp-trailing]
+kernel\proc_asm.asm:174: warning: trailing garbage after expression ignored [-w+pp-trailing]
+kernel\proc_asm.asm:174: warning: trailing garbage after expression ignored [-w+pp-trailing]
+kernel\proc_asm.asm:174: warning: trailing garbage after expression ignored [-w+pp-trailing]
+kernel\proc_asm.asm:174: warning: trailing garbage after expression ignored [-w+pp-trailing]
+kernel\proc_asm.asm:174: warning: trailing garbage after expression ignored [-w+pp-trailing]
+kernel\proc_asm.asm:174: warning: trailing garbage after expression ignored [-w+pp-trailing]
+kernel\proc_asm.asm:174: warning: trailing garbage after expression ignored [-w+pp-trailing]
+kernel\proc_asm.asm:174: warning: trailing garbage after expression ignored [-w+pp-trailing]
+kernel\proc_asm.asm:174: warning: trailing garbage after expression ignored [-w+pp-trailing]
+kernel\proc_asm.asm:174: warning: trailing garbage after expression ignored [-w+pp-trailing]
+kernel\proc_asm.asm:174: warning: trailing garbage after expression ignored [-w+pp-trailing]
 [CC] kernel sources
 [LD] kernel
 [LD] selftest kernel
 [CHK] kernel fits below 0xA0000 (QEMU ISA hole)
-[ok] below 0xA0000: build\symbols.txt: stack_top=0x70f44 __bss_end=0x70f48
+[ok] below 0xA0000: build\symbols.txt: stack_top=0x8c064 __bss_end=0x8c064
 [IMG] qwnix.img
-wrote qwnix.img (8 MiB): boot1=512B boot2=1536B kernel=223524B
+wrote qwnix.img (8 MiB): boot1=512B boot2=1536B kernel=240056B
 [IMG] selftest.img
-wrote selftest.img (8 MiB): boot1=512B boot2=1536B kernel=231716B
+wrote selftest.img (8 MiB): boot1=512B boot2=1536B kernel=252344B
 
 Build OK:
   qwnix.img  - run: qemu-system-i386 -hda qwnix.img

@@ -23,6 +23,7 @@ extern uint8_t blob_df_start[],    blob_df_end[];
 extern uint8_t blob_chmod_start[], blob_chmod_end[];
 extern uint8_t blob_chown_start[], blob_chown_end[];
 extern uint8_t blob_cc_start[],    blob_cc_end[];
+extern uint8_t blob_libctest_start[], blob_libctest_end[];
 
 static struct user_blob blobs[] = {
     { "hello", blob_hello_start, blob_hello_end },
@@ -46,6 +47,7 @@ static struct user_blob blobs[] = {
     { "chmod", blob_chmod_start, blob_chmod_end },
     { "chown", blob_chown_start, blob_chown_end },
     { "cc",    blob_cc_start,    blob_cc_end },
+    { "libctest", blob_libctest_start, blob_libctest_end },
 };
 
 #define N_BLOBS ((int)(sizeof(blobs) / sizeof(blobs[0])))

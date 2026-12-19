@@ -1,0 +1,15 @@
+﻿
+build\libctest.elf:     file format elf32-i386
+
+Program Header:
+    LOAD off    0x00001000 vaddr 0x00100000 paddr 0x00100000 align 2**12
+         filesz 0x000011a5 memsz 0x000011a5 flags r-x
+    LOAD off    0x000021b0 vaddr 0x001011b0 paddr 0x001011b0 align 2**12
+         filesz 0x0000027f memsz 0x0000027f flags rw-
+    LOAD off    0x00002430 vaddr 0x00101430 paddr 0x00101430 align 2**12
+         filesz 0x00000000 memsz 0x00010014 flags rw-
+   RELRO off    0x000021b0 vaddr 0x001011b0 paddr 0x001011b0 align 2**0
+         filesz 0x0000027f memsz 0x00000e50 flags r--
+   STACK off    0x00000000 vaddr 0x00000000 paddr 0x00000000 align 2**0
+         filesz 0x00000000 memsz 0x01000000 flags rw-
+
