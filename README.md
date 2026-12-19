@@ -58,13 +58,14 @@ can also **fork child processes** and wait for them (`sys_fork`/
   run as preemptable tasks; background commands (`cmd &`) run
   concurrently and are reaped by `wait`. A faulting program is killed
   without taking the shell down.
-- **Headless self-test** — `selftest.img` exercises the whole OS (**120
+- **Headless self-test** — `selftest.img` exercises the whole OS (**127
   tests**, including raw-disk persistence checks, hardware cursor
   regression, Tab completion, ring-3 ELF programs, streaming pipes,
   text utilities, permission enforcement, double-indirect large files,
   the C compiler end-to-end, preemptive multitasking with background
   jobs, paging isolation, fault containment, fork/wait/exec, environment
-  variables, and C library runtime verification) and prints PASS/FAIL
+  variables, shell scripting (arguments, `test`, arithmetic, control
+  flow), and C library runtime verification) and prints PASS/FAIL
   over serial
 - **Multiuser** — `/etc/passwd` with hashed passwords, `whoami`/`id`/
   `users`/`su` (password verified), owner/group/other rwx mode bits
@@ -192,6 +193,7 @@ Built-ins (need kernel/shell state):
 | `set NAME=VALUE` | set an environment variable (bare `set` lists)|
 | `unset NAME`     | remove an environment variable               |
 | `env`            | list environment variables                   |
+| `test EXPR`      | check conditions (for scripts; `[` identical)|
 | `clear`          | clear the screen                             |
 | `reboot`         | reboot the machine                           |
 | `exit`           | halt the system                              |
@@ -306,6 +308,42 @@ skipped, like a real interpreter shebang. Try writing your own:
 /> echo "ls /" >> /tmp/mine.sh
 /> /tmp/mine.sh
 ```
+
+### Scripting
+
+Scripts get the usual shell conveniences:
+
+- **Arguments** — `$0` is the script's name, `$1`..`$9` its arguments,
+  `$#` the count, `$@` all of them; `$?` is the last command's exit
+  status.
+- **Variables** — `NAME=VALUE` assigns a global environment variable
+  (the same table `set`/`unset`/`env` use); `$NAME` expands it. Single
+  quotes keep text literal, double quotes expand.
+- **Conditions** — `test EXPR` / `[ EXPR ]`: `-f -d -e FILE`, `-z -n STR`,
+  `A = B`, `A != B`, and `A -eq -ne -lt -le -gt -ge B`. Exit status 0 is
+  true, 1 is false.
+- **Arithmetic** — `$((expr))` with `+ - * / %` and parentheses.
+- **Control flow**:
+
+```
+if test -f /tmp/mine.sh; then
+  echo "it exists"
+else
+  echo "missing"
+fi
+
+n=0
+while test $n -lt 3; do
+  n=$((n+1))
+done
+
+for w in x y z; do
+  echo "$w"
+done
+```
+
+Blocks nest, `'; then'` / `'; do'` may be a lone next line, and a script's
+exit status is its last command's (or the failing branch's status).
 
 ## Filesystem layout
 
@@ -506,7 +544,7 @@ verified end-to-end.
 
 ### Verification
 
-The selftest passes **120/120**, covering ELF ring-3 execution, the syscall
+The selftest passes **127/127**, covering ELF ring-3 execution, the syscall
 round-trip, streaming pipes, the text utilities (`sort`, `uniq`, `tr`,
 `rev`, `seq`, `cmp`, `tee`, `find` — file arguments and pipe/stdin paths),
 password-verified `su`, owner/group/other
@@ -541,6 +579,11 @@ Environment coverage: the shell sets a variable with `set`, `envtest`
 reads it through `sys_getenv` and prints it (captured by `>`
 redirection), `unset` removes it (the program prints `missing`), `env`
 lists the table, and setting the same name again replaces the value.
+Shell scripting coverage: `$0`/`$1`/`$#` argument expansion, `NAME=VALUE`
+assignments, `$NAME` and `$?` expansion, `test`/`[ ... ]` conditions and
+`$(( ))` arithmetic are each checked, and an end-to-end script runs
+`if`/`else`/`fi`, a counted `while` loop and a `for` word list, producing
+the exact expected output.
 C library coverage: `libctest` runs in ring 3 exercising heap
 alloc/free/reuse, calloc zeroing, oversized-allocation failure, the
 string subset and sprintf/printf formatting; the self-test runs it as a
@@ -633,7 +676,7 @@ the library's own runtime self-test.
 - **Verification** — `libctest` (seeded into `/bin`) exercises all of the
   above and prints `LIBC OK` / exits 0 when every check passes; the
   self-test runs it as a ring-3 task and checks the exit status and the
-  redirected output. Selftest: **120/120**.
+  redirected output. Selftest: **127/127**.
 
 `cc`-compiled programs now embed the C library: cc emits a two-segment ELF
 with the user code at 0x100000 and a fixed-base libc blob at 0x160000

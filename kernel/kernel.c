@@ -358,6 +358,102 @@ void selftest(void)
            strcmp(buf, "value=xyz\n") == 0,
            "env: set replaces an existing value");
 
+    /* --- shell scripting: $0/$1/$# argument expansion, NAME=VALUE
+     * assignments (global env), $NAME expansion and $?. The test script
+     * is written straight to the filesystem (the selftest runs as root,
+     * so the execute-bit check is bypassed). --- */
+
+    {
+        static const char scr[] =
+            "echo A=$1 B=$# C=$0\n"
+            "FOO=bar\n"
+            "echo got=$FOO st=$?\n";
+        char name[FS_MAX_NAME];
+        int parent = fs_resolve_parent("/tmp/m2a.sh", 0, name);
+        int sn = fs_create_file(parent, name);
+        expect(parent > 0 && sn > 0 &&
+               fs_write_file(sn, scr, (int)sizeof(scr) - 1, 0) >= 0,
+               "script: test script written");
+        shell_exec("/tmp/m2a.sh x y > /tmp/m2a.out");
+        node = fs_resolve("/tmp/m2a.out", 0);
+        expect(node > 0 && file_text(node, buf, sizeof(buf)) == 35 &&
+               strncmp(buf, "A=x B=2 C=/tmp/m2a.sh\n", 22) == 0,
+               "script: $0/$1/$# expand the arguments");
+        expect(node > 0 && file_text(node, buf, sizeof(buf)) == 35 &&
+               strcmp(buf + 22, "got=bar st=0\n") == 0,
+               "script: assignment, $NAME and $?");
+    }
+
+    /* --- test/[ conditions and $(( )) arithmetic. One script checks
+     * both: every echo reports the previous command's status via $?.
+     * n=2 then n=$((n+1)) exercises the arithmetic evaluator. --- */
+
+    {
+        static const char scr[] =
+            "test -f /tmp/m2a.sh\n"
+            "echo f=$?\n"
+            "test -f /tmp/no_such_file\n"
+            "echo g=$?\n"
+            "test 2 -lt 3\n"
+            "echo h=$?\n"
+            "n=2\n"
+            "n=$((n+1))\n"
+            "echo k=$n\n"
+            "[ 1 = 1 ]\n"
+            "echo m=$?\n";
+        char name[FS_MAX_NAME];
+        int parent = fs_resolve_parent("/tmp/m2b.sh", 0, name);
+        int sn = fs_create_file(parent, name);
+        expect(parent > 0 && sn > 0 &&
+               fs_write_file(sn, scr, (int)sizeof(scr) - 1, 0) >= 0,
+               "test: condition script written");
+        shell_exec("/tmp/m2b.sh > /tmp/m2b.out");
+        node = fs_resolve("/tmp/m2b.out", 0);
+        expect(node > 0 && file_text(node, buf, sizeof(buf)) == 20 &&
+               strcmp(buf, "f=0\ng=1\nh=0\nk=3\nm=0\n") == 0,
+               "test: conditions and arithmetic via $?");
+    }
+
+    /* --- control flow: if/then/else/fi, while/do/done, for/in/do/done.
+     * One script exercises all three: two if statements (true and false
+     * branches), a while loop that counts with $(( )) and test, and a
+     * for loop over a word list. The whole expected output is 27 bytes:
+     *   "A=yes\n" 6   "B=no\n" 5   "C=3\n" 4
+     *   "D=x\n" 4  "D=y\n" 4  "D=z\n" 4 --- */
+
+    {
+        static const char scr[] =
+            "if test -f /tmp/m2a.sh; then\n"
+            "  echo A=yes\n"
+            "else\n"
+            "  echo A=no\n"
+            "fi\n"
+            "if test -f /tmp/no_such_file; then\n"
+            "  echo B=yes\n"
+            "else\n"
+            "  echo B=no\n"
+            "fi\n"
+            "n=0\n"
+            "while test $n -lt 3; do\n"
+            "  n=$((n+1))\n"
+            "done\n"
+            "echo C=$n\n"
+            "for w in x y z; do\n"
+            "  echo D=$w\n"
+            "done\n";
+        char name[FS_MAX_NAME];
+        int parent = fs_resolve_parent("/tmp/m2c.sh", 0, name);
+        int sn = fs_create_file(parent, name);
+        expect(parent > 0 && sn > 0 &&
+               fs_write_file(sn, scr, (int)sizeof(scr) - 1, 0) >= 0,
+               "flow: control-flow script written");
+        shell_exec("/tmp/m2c.sh > /tmp/m2c.out");
+        node = fs_resolve("/tmp/m2c.out", 0);
+        expect(node > 0 && file_text(node, buf, sizeof(buf)) == 27 &&
+               strcmp(buf, "A=yes\nB=no\nC=3\nD=x\nD=y\nD=z\n") == 0,
+               "flow: if/while/for run");
+    }
+
     /* --- multiuser + permissions: mode-bit enforcement, password su,
      * chmod/chown. The password files are created as ROOT before the
      * switch to the user (the user cannot write /tmp), and su reads the

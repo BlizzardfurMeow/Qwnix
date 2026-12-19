@@ -136,6 +136,20 @@ int cmd_help(int argc, char **argv)
             "  environment variables, shared by every task (like cwd).\n"
             "  Programs read them with sys_getenv(name, buf, len).\n");
 
+    kprintf("\nScripting: in a script, $1..$9 and $# are its arguments,\n"
+            "  $0 its name, $? the last exit status, $NAME an environment\n"
+            "  variable; NAME=VALUE assigns one (global, like set).\n"
+            "  Single quotes keep text literal; double quotes expand.\n"
+            "test EXPR / [ EXPR ]: -f -d -e FILE, -z -n STR, A = B,\n"
+            "  A != B, A -eq -ne -lt -le -gt -ge B (exit 0 = true, 1 = false).\n"
+            "  A script's exit status is its last command's.\n"
+            "$((expr)) does arithmetic: + - * / % and ( ).\n"
+            "Control flow in scripts:\n"
+            "  if CMD; then ... [else ...] fi\n"
+            "  while CMD; do ... done\n"
+            "  for VAR in WORD...; do ... done\n"
+            "  ('; then' / '; do' may be a lone next line; blocks nest).\n");
+
     kprintf("\nPrograms stored in the filesystem can be run by path,\n"
             "e.g. /scripts/hello.sh  (or by bare name via /bin, /scripts).\n"
             "Redirection: > truncates a file, >> appends.\n"
@@ -434,6 +448,110 @@ int cmd_unset(int argc, char **argv)
     return 0;
 }
 
+/* ---------- test / [ : conditions for scripts ---------- */
+
+/* Parse a decimal integer (optionally negative). 1 on success. */
+static int test_parse_num(const char *s, int *out)
+{
+    int v = 0;
+    int neg = 0;
+    if (*s == '-') {
+        neg = 1;
+        s++;
+    }
+    if (!*s)
+        return 0;
+    while (*s >= '0' && *s <= '9') {
+        v = v * 10 + (*s - '0');
+        s++;
+    }
+    if (*s)
+        return 0;
+    *out = neg ? -v : v;
+    return 1;
+}
+
+/* test EXPR / [ EXPR ] - exit 0 when true, 1 when false, 2 on error.
+ * Forms: STRING (non-empty), -f/-d/-e FILE, -z/-n STRING, A = B,
+ * A != B, and the numeric comparisons A -eq/-ne/-lt/-le/-gt/-ge B.
+ * The exit status is what scripts test with $? and if/while. */
+int cmd_test(int argc, char **argv)
+{
+    if (argc > 0 && strcmp(argv[0], "[") == 0) {
+        if (argc < 2 || strcmp(argv[argc - 1], "]") != 0) {
+            kprintf("test: missing ']'\n");
+            return 2;
+        }
+        argc--;                          /* drop the trailing ']' */
+    }
+    if (argc < 1) {
+        kprintf("usage: test EXPR  (or: [ EXPR ])\n");
+        return 2;
+    }
+    argc--;
+    argv++;
+
+    if (argc == 1) {
+        if (argv[0][0] == '-') {
+            kprintf("test: missing argument\n");
+            return 2;
+        }
+        return argv[0][0] ? 0 : 1;       /* non-empty string */
+    }
+
+    if (argc == 2) {
+        const char *op = argv[0];
+        const char *arg = argv[1];
+        if (strcmp(op, "-f") == 0 || strcmp(op, "-d") == 0 ||
+            strcmp(op, "-e") == 0) {
+            int node = fs_resolve(arg, shell_get_cwd());
+            if (node < 0)
+                return 1;
+            if (strcmp(op, "-f") == 0)
+                return fs_type(node) == FS_TYPE_FILE ? 0 : 1;
+            if (strcmp(op, "-d") == 0)
+                return fs_type(node) == FS_TYPE_DIR ? 0 : 1;
+            return 0;                    /* -e: exists */
+        }
+        if (strcmp(op, "-z") == 0)
+            return arg[0] ? 1 : 0;
+        if (strcmp(op, "-n") == 0)
+            return arg[0] ? 0 : 1;
+        kprintf("test: unknown operator '%s'\n", op);
+        return 2;
+    }
+
+    if (argc == 3) {
+        const char *a = argv[0];
+        const char *op = argv[1];
+        const char *b = argv[2];
+        if (strcmp(op, "=") == 0)
+            return strcmp(a, b) == 0 ? 0 : 1;
+        if (strcmp(op, "!=") == 0)
+            return strcmp(a, b) != 0 ? 0 : 1;
+        if (strcmp(op, "-eq") == 0 || strcmp(op, "-ne") == 0 ||
+            strcmp(op, "-lt") == 0 || strcmp(op, "-le") == 0 ||
+            strcmp(op, "-gt") == 0 || strcmp(op, "-ge") == 0) {
+            int x, y;
+            if (!test_parse_num(a, &x) || !test_parse_num(b, &y)) {
+                kprintf("test: expected integers\n");
+                return 2;
+            }
+            if (strcmp(op, "-eq") == 0) return x == y ? 0 : 1;
+            if (strcmp(op, "-ne") == 0) return x != y ? 0 : 1;
+            if (strcmp(op, "-lt") == 0) return x <  y ? 0 : 1;
+            if (strcmp(op, "-le") == 0) return x <= y ? 0 : 1;
+            if (strcmp(op, "-gt") == 0) return x >  y ? 0 : 1;
+            return x >= y ? 0 : 1;       /* -ge */
+        }
+        kprintf("test: unknown operator '%s'\n", op);
+        return 2;
+    }
+
+    kprintf("usage: test EXPR  (or: [ EXPR ])\n");
+    return 2;
+}
+
 /* ---------- command table ---------- */
 
 const cmd_t builtin_cmds[] = {
@@ -451,6 +569,8 @@ const cmd_t builtin_cmds[] = {
     { "set",    cmd_set,    "set an environment variable (bare set lists)" },
     { "unset",  cmd_unset,  "remove an environment variable" },
     { "env",    cmd_env,    "list environment variables" },
+    { "test",   cmd_test,   "check conditions (for scripts)" },
+    { "[",      cmd_test,   "same as test" },
     { "clear",  cmd_clear,  "clear the screen" },
     { "reboot", cmd_reboot, "reboot the machine" },
     { "exit",   cmd_exit,   "halt the system" },

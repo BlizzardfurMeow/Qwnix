@@ -29,6 +29,283 @@ static int cwd = ROOT_NODE;
 /* Current script nesting depth (guards against runaway recursion) */
 static int script_depth;
 
+/* ---------- parameter and variable expansion ---------- */
+
+/* Exit status of the last command, exposed as $? in scripts and on
+ * the prompt. Updated by shell_exec after every command line. */
+static int last_status;
+
+/* The running script's context: $0 is the name it was invoked as,
+ * $1..$9 its arguments. Saved and restored around run_script so a
+ * nested script sees its own arguments, not its caller's. */
+static char script_name[64] = "sh";
+static char script_args[9][64];
+static int  script_nargs;
+
+#define EXPAND_MAX (4 * MAX_LINE)
+
+/* ---------- $((expr)) arithmetic ----------
+ * Tiny recursive-descent evaluator: numbers, environment names
+ * (0 when unset), + - * / %, unary minus and parentheses. Division
+ * or modulo by zero yields 0 (an int divide by zero would trap the
+ * CPU). Nesting is capped so a malformed script cannot blow the
+ * kernel stack. */
+#define ARITH_DEPTH_MAX 16
+static int arith_depth;
+
+static int arith_expr(const char **pp);
+
+static int arith_factor(const char **pp)
+{
+    const char *p = *pp;
+    while (*p == ' ')
+        p++;
+
+    if (*p == '-') {
+        p++;
+        int v = arith_factor(&p);
+        *pp = p;
+        return -v;
+    }
+    if (*p == '+') {
+        p++;
+        int v = arith_factor(&p);
+        *pp = p;
+        return v;
+    }
+    if (*p == '(') {
+        p++;
+        if (arith_depth >= ARITH_DEPTH_MAX) {
+            *pp = p;
+            return 0;
+        }
+        arith_depth++;
+        int v = arith_expr(&p);
+        arith_depth--;
+        while (*p == ' ')
+            p++;
+        if (*p == ')')
+            p++;
+        *pp = p;
+        return v;
+    }
+    if (*p >= '0' && *p <= '9') {
+        int v = 0;
+        while (*p >= '0' && *p <= '9') {
+            v = v * 10 + (*p - '0');
+            p++;
+        }
+        *pp = p;
+        return v;
+    }
+
+    /* Bare name: the environment value parsed as a decimal (0 if
+     * unset or non-numeric). */
+    char name[ENV_NAME_MAX];
+    int nn = 0;
+    while ((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') ||
+           (*p >= '0' && *p <= '9') || *p == '_') {
+        if (nn < ENV_NAME_MAX - 1)
+            name[nn++] = *p;
+        p++;
+    }
+    *pp = p;
+    if (nn == 0)
+        return 0;
+    name[nn] = 0;
+    char val[ENV_VAL_MAX];
+    if (env_get(name, val, (int)sizeof(val)) < 0)
+        return 0;
+    int v = 0;
+    for (const char *q = val; *q >= '0' && *q <= '9'; q++)
+        v = v * 10 + (*q - '0');
+    return v;
+}
+
+static int arith_term(const char **pp)
+{
+    const char *p = *pp;
+    int v = arith_factor(&p);
+    for (;;) {
+        while (*p == ' ')
+            p++;
+        if (*p == '*') {
+            p++;
+            v *= arith_factor(&p);
+        } else if (*p == '/') {
+            p++;
+            int d = arith_factor(&p);
+            v = d ? v / d : 0;
+        } else if (*p == '%') {
+            p++;
+            int d = arith_factor(&p);
+            v = d ? v % d : 0;
+        } else {
+            break;
+        }
+    }
+    *pp = p;
+    return v;
+}
+
+static int arith_expr(const char **pp)
+{
+    const char *p = *pp;
+    int v = arith_term(&p);
+    for (;;) {
+        while (*p == ' ')
+            p++;
+        if (*p == '+') {
+            p++;
+            v += arith_term(&p);
+        } else if (*p == '-') {
+            p++;
+            v -= arith_term(&p);
+        } else {
+            break;
+        }
+    }
+    *pp = p;
+    return v;
+}
+
+static void app_str(char *out, int *o, int max, const char *s)
+{
+    while (*s) {
+        if (*o < max - 1)
+            out[(*o)++] = *s;
+        s++;
+    }
+}
+
+static void app_num(char *out, int *o, int max, int v)
+{
+    char tmp[16];
+    int i = 0;
+    unsigned long uv;
+    int neg = v < 0;
+
+    uv = neg ? (unsigned long)(-(long)v) : (unsigned long)v;
+    if (!uv)
+        tmp[i++] = '0';
+    while (uv) {
+        tmp[i++] = (char)('0' + (int)(uv % 10));
+        uv /= 10;
+    }
+    if (neg)
+        tmp[i++] = '-';
+    for (int j = i - 1; j >= 0; j--)
+        if (*o < max - 1)
+            out[(*o)++] = tmp[j];
+}
+
+/* Expand $0..$9, $#, $@, $? and $NAME (environment variable) in a
+ * line. Single quotes keep the text literal; double-quoted and
+ * unquoted text expands. Expansion is textual and happens before
+ * tokenizing: a quoted value stays one argument because the quote
+ * characters survive into parse_line, which keeps quoted text
+ * together. Unknown variables expand to nothing. */
+static void expand_line(const char *in, char *out, int max)
+{
+    int o = 0;
+    int sq = 0;                        /* inside single quotes: literal */
+    const char *p = in;
+
+    while (*p) {
+        if (*p == '\'') {
+            sq = !sq;
+            if (o < max - 1)
+                out[o++] = *p++;
+            continue;
+        }
+        if (*p != '$' || sq) {
+            if (o < max - 1)
+                out[o++] = *p++;
+            continue;
+        }
+
+        p++;                            /* skip the '$' */
+        char c = *p;
+        if (c == '(' && p[1] == '(') {
+            /* $((expr)): arithmetic. arith_expr stops at the first
+             * closing paren of the expression; two ')' close it. */
+            p += 2;
+            int v = arith_expr(&p);
+            app_num(out, &o, max, v);
+            if (*p == ')')
+                p++;
+            if (*p == ')')
+                p++;
+            continue;
+        }
+        if (c == '?') {
+            app_num(out, &o, max, last_status);
+            p++;
+            continue;
+        }
+        if (c == '#') {
+            app_num(out, &o, max, script_nargs);
+            p++;
+            continue;
+        }
+        if (c >= '0' && c <= '9') {
+            int n = c - '0';
+            p++;
+            if (n == 0)
+                app_str(out, &o, max, script_name);
+            else if (n <= script_nargs)
+                app_str(out, &o, max, script_args[n - 1]);
+            continue;
+        }
+        if (c == '@') {
+            p++;
+            for (int i = 0; i < script_nargs; i++) {
+                if (i && o < max - 1)
+                    out[o++] = ' ';
+                app_str(out, &o, max, script_args[i]);
+            }
+            continue;
+        }
+        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_') {
+            /* p points at the first name character (c); collect the
+             * whole name starting there. */
+            char name[ENV_NAME_MAX];
+            int nn = 0;
+            while ((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') ||
+                   (*p >= '0' && *p <= '9') || *p == '_') {
+                if (nn < ENV_NAME_MAX - 1)
+                    name[nn++] = *p;
+                p++;
+            }
+            name[nn] = 0;
+            char val[ENV_VAL_MAX];
+            if (env_get(name, val, (int)sizeof(val)) >= 0)
+                app_str(out, &o, max, val);
+            continue;
+        }
+        /* A lone '$', or one followed by anything else, stays literal. */
+        if (o < max - 1)
+            out[o++] = '$';
+    }
+    out[o < max ? o : max - 1] = 0;
+}
+
+/* True when a token looks like NAME=VALUE (a variable assignment). */
+static int is_assign(const char *s)
+{
+    char c = s[0];
+    if ((c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && c != '_')
+        return 0;
+    int i = 1;
+    for (; s[i]; i++) {
+        c = s[i];
+        if ((c < 'a' || c > 'z') && (c < 'A' || c > 'Z') &&
+            (c < '0' || c > '9') && c != '_')
+            break;
+    }
+    return s[i] == '=';
+}
+
 /* ---------- pwd support ---------- */
 
 static void build_path_rec(int node, char *out)
@@ -73,9 +350,11 @@ void shell_print_pwd(void)
 
 static char parse_store[4 * MAX_LINE];
 
-/* Tokenize a command line. Supports double quotes and splits out
- * '>' / '>>' / '<' redirection tokens and '|' pipe tokens.
- * Returns 0 on success. */
+/* Tokenize a command line. Supports double and single quotes (single
+ * quotes keep the text literal - no '$' expansion inside), splits out
+ * '>' / '>>' / '<' redirection tokens and '|' pipe tokens, and applies
+ * leading NAME=VALUE tokens as variable assignments (into the
+ * kernel-global environment table). Returns 0 on success. */
 static int parse_line(char *line, cmdline_t *cmd)
 {
     int sp = 0;
@@ -97,6 +376,7 @@ static int parse_line(char *line, cmdline_t *cmd)
 
         int start = sp;
         int in_quote = 0;
+        int in_squote = 0;
 
         while (*p) {
             if (*p == '"') {
@@ -104,7 +384,12 @@ static int parse_line(char *line, cmdline_t *cmd)
                 p++;
                 continue;
             }
-            if (!in_quote && (*p == ' ' || *p == '\t'))
+            if (*p == '\'') {
+                in_squote = !in_squote;
+                p++;
+                continue;
+            }
+            if (!in_quote && !in_squote && (*p == ' ' || *p == '\t'))
                 break;
             parse_store[sp++] = *p++;
         }
@@ -163,32 +448,397 @@ static int parse_line(char *line, cmdline_t *cmd)
         }
     }
 
+    /* Leading NAME=VALUE tokens are variable assignments. They go into
+     * the kernel-global environment table (like exported variables),
+     * so programs see them via sys_getenv too. A line of only
+     * assignments runs no command (status 0). */
+    while (cmd->argc > 0 && is_assign(cmd->argv[0])) {
+        char *eq = strchr(cmd->argv[0], '=');
+        *eq = 0;
+        int rc = env_set(cmd->argv[0], eq + 1);
+        if (rc != 0) {
+            kprintf("sh: %s: %s\n", cmd->argv[0],
+                    rc == -ENFILE ? "environment table full"
+                                  : "invalid assignment");
+            return -1;
+        }
+        for (int j = 0; j + 1 < cmd->argc; j++)
+            cmd->argv[j] = cmd->argv[j + 1];
+        cmd->argc--;
+    }
+
     return 0;
 }
 
 /* ---------- script execution ---------- */
 
-static char script_buf[4096];
+#define SCRIPT_LINES_MAX 128
 
-static int run_script(int node)
+/* Per-depth buffers: a nested script must not clobber its caller's
+ * script text or line array. script_bufs[k] / script_lines[k] hold the
+ * script running at nesting level k; expand_bufs[k] is shell_exec's
+ * working buffer while running at depth k (the interactive shell is
+ * depth 0, so its buffer is expand_bufs[0]). */
+static char script_bufs[SCRIPT_DEPTH_MAX][4096];
+static char *script_lines[SCRIPT_DEPTH_MAX][SCRIPT_LINES_MAX];
+static char expand_bufs[SCRIPT_DEPTH_MAX + 1][EXPAND_MAX];
+
+/* ---------- control flow inside scripts ----------
+ * if CMD; then ... [else ...] fi
+ * while CMD; do ... done
+ * for VAR in WORD...; do ... done
+ * The keyword may also sit on its own line after the header (then/do
+ * on the next line). Blocks nest (up to 32 deep); a script's exit
+ * status is its last command's, and each construct's status is its
+ * last body command's. elif is not supported - nest an if inside the
+ * else branch. */
+
+#define WHILE_MAX 100000
+#define BLOCK_DEPTH_MAX 32
+
+/* Skip leading whitespace. */
+static char *ln_trim(char *ln)
+{
+    while (*ln == ' ' || *ln == '\t')
+        ln++;
+    return ln;
+}
+
+/* Does the trimmed line start with keyword kw, ending at a space,
+ * tab or end of line? True for the bare keyword and for "kw rest".
+ * Manual compare: kernel strncmp stops at *a == 0 and reports a
+ * difference, so strncmp("fi","fi",2) != 0 here. */
+static int kw_at(char *t, const char *kw)
+{
+    int kl = (int)strlen(kw);
+    for (int i = 0; i < kl; i++)
+        if (t[i] != kw[i])
+            return 0;
+    return t[kl] == 0 || t[kl] == ' ' || t[kl] == '\t';
+}
+
+/* Strip a trailing "; kw" or " kw" from s; the trimmed remainder goes
+ * to out. 1 on success, 0 when the tail is absent or the remainder is
+ * empty. s is not modified. */
+static int strip_tail(char *s, char *out, int outmax, const char *kw)
+{
+    int l = (int)strlen(s);
+    while (l > 0 && (s[l - 1] == ' ' || s[l - 1] == '\t'))
+        l--;
+    int kl = (int)strlen(kw);
+    if (l > kl + 1 && s[l - kl - 1] == ' ') {
+        if (l > kl + 2 && s[l - kl - 2] == ';')
+            l -= kl + 2;          /* "...; kw" */
+        else
+            l -= kl + 1;          /* "... kw" */
+    } else {
+        return 0;
+    }
+    while (l > 0 && (s[l - 1] == ' ' || s[l - 1] == '\t'))
+        l--;
+    if (l == 0)
+        return 0;
+    if (l >= outmax)
+        l = outmax - 1;
+    memcpy(out, s, l);
+    out[l] = 0;
+    return 1;
+}
+
+/* A block header's remainder: the text after the keyword with a
+ * trailing "; kw"/" kw" stripped - or the whole trimmed remainder when
+ * the next line is exactly kw. 1 on success. */
+static int header_rest(char *rest, int next_is_kw, char *out, int outmax,
+                       const char *kw)
+{
+    if (strip_tail(rest, out, outmax, kw))
+        return 1;
+    if (!next_is_kw)
+        return 0;
+    char *s = rest;
+    while (*s == ' ' || *s == '\t')
+        s++;
+    int l = (int)strlen(s);
+    while (l > 0 && (s[l - 1] == ' ' || s[l - 1] == '\t'))
+        l--;
+    if (l == 0)
+        return 0;
+    if (l >= outmax)
+        l = outmax - 1;
+    memcpy(out, s, l);
+    out[l] = 0;
+    return 1;
+}
+
+/* Is s exactly "kw", with optional trailing whitespace? Used for the
+ * else/then/do/else-branch lines, where trailing text is a syntax
+ * error, not part of the keyword. */
+static int kw_only(char *s, const char *kw)
+{
+    /* Manual prefix compare: kernel strncmp stops at *a == 0 and then
+     * reports a difference, so strncmp("fi","fi",2) != 0 here. */
+    int kl = (int)strlen(kw);
+    for (int i = 0; i < kl; i++) {
+        if (s[i] != kw[i])
+            return 0;
+    }
+    for (int i = kl; ; i++) {
+        char c = s[i];
+        if (c == 0)
+            return 1;
+        if (c != ' ' && c != '\t')
+            return 0;
+    }
+}
+
+/* Find the line closing the block opened at lines[i] ("fi" for if,
+ * "done" for while/for). Nested blocks count; -1 when unbalanced. */
+static int find_block_end(char **lines, int to, int i, const char *closer)
+{
+    int depth = 1;
+    for (int j = i + 1; j < to; j++) {
+        char *t = ln_trim(lines[j]);
+        if (kw_at(t, "if") || kw_at(t, "while") || kw_at(t, "for"))
+            depth++;
+        else if (kw_only(t, "fi") || kw_only(t, "done")) {
+            if (--depth == 0)
+                return kw_only(t, closer) ? j : -1;
+        }
+    }
+    return -1;
+}
+
+/* Execute script lines [from, to). Plain lines go through shell_exec;
+ * blank lines and '#' comments are skipped. Constructs nest. Returns
+ * the exit status of the last command run - that becomes $? for the
+ * caller of this script (like a real shell's script exit status). */
+static int run_lines_depth;
+
+static int run_lines(char **lines, int from, int to)
+{
+    int status = 0;
+
+    if (run_lines_depth >= BLOCK_DEPTH_MAX) {
+        kprintf("sh: script blocks nested too deep\n");
+        return 2;
+    }
+    run_lines_depth++;
+
+    for (int i = from; i < to; i++) {
+        char *t = ln_trim(lines[i]);
+        if (!*t || t[0] == '#')
+            continue;
+
+        /* if CMD; then ... [else ...] fi */
+        if (kw_at(t, "if")) {
+            int fi = find_block_end(lines, to, i, "fi");
+            if (fi < 0) {
+                kprintf("sh: if: missing fi\n");
+                status = 2;
+                break;
+            }
+            /* our else: the first 'else' at this block's level */
+            int els = -1;
+            int depth = 1;
+            for (int j = i + 1; j < fi; j++) {
+                char *c = ln_trim(lines[j]);
+                if (kw_at(c, "if") || kw_at(c, "while") || kw_at(c, "for"))
+                    depth++;
+                else if (kw_only(c, "fi") || kw_only(c, "done"))
+                    depth--;
+                else if (depth == 1 && kw_only(c, "else")) {
+                    els = j;
+                    break;
+                }
+            }
+            char cond[MAX_LINE];
+            int has_then = (i + 1 < to) &&
+                           kw_only(ln_trim(lines[i + 1]), "then");
+            if (!header_rest(t + 2, has_then, cond,
+                             (int)sizeof(cond), "then")) {
+                kprintf("sh: if: expected '; then'\n");
+                status = 2;
+                i = fi;
+                continue;
+            }
+            shell_exec(cond);
+            if (last_status == 0)
+                status = run_lines(lines, i + 1, els >= 0 ? els : fi);
+            else if (els >= 0)
+                status = run_lines(lines, els + 1, fi);
+            else
+                status = last_status;
+            i = fi;
+            continue;
+        }
+
+        /* while CMD; do ... done */
+        if (kw_at(t, "while")) {
+            int done = find_block_end(lines, to, i, "done");
+            if (done < 0) {
+                kprintf("sh: while: missing done\n");
+                status = 2;
+                break;
+            }
+            char cond[MAX_LINE];
+            int has_do = (i + 1 < to) &&
+                         kw_only(ln_trim(lines[i + 1]), "do");
+            if (!header_rest(t + 5, has_do, cond,
+                             (int)sizeof(cond), "do")) {
+                kprintf("sh: while: expected '; do'\n");
+                status = 2;
+                i = done;
+                continue;
+            }
+            int guard = 0;
+            int ran = 0;
+            for (;;) {
+                shell_exec(cond);
+                if (last_status != 0)
+                    break;
+                if (++guard > WHILE_MAX) {
+                    kprintf("sh: while: more than %d iterations\n",
+                            WHILE_MAX);
+                    status = 2;
+                    break;
+                }
+                status = run_lines(lines, i + 1, done);
+                ran = 1;
+            }
+            if (!ran)
+                status = last_status;
+            i = done;
+            continue;
+        }
+
+        /* for VAR in WORD...; do ... done */
+        if (kw_at(t, "for")) {
+            int done = find_block_end(lines, to, i, "done");
+            if (done < 0) {
+                kprintf("sh: for: missing done\n");
+                status = 2;
+                break;
+            }
+            char rest[MAX_LINE];
+            int has_do = (i + 1 < to) &&
+                         kw_only(ln_trim(lines[i + 1]), "do");
+            if (!header_rest(t + 3, has_do, rest,
+                             (int)sizeof(rest), "do")) {
+                kprintf("sh: for: expected 'for VAR in WORDS; do'\n");
+                status = 2;
+                i = done;
+                continue;
+            }
+            /* rest: "VAR in WORD..." */
+            char var[32];
+            char words[16][48];
+            int nw = 0;
+            char *q = rest;
+            while (*q == ' ' || *q == '\t')
+                q++;
+            int vl = 0;
+            while (*q && *q != ' ' && *q != '\t' && vl < 31)
+                var[vl++] = *q++;
+            var[vl] = 0;
+            while (*q == ' ' || *q == '\t')
+                q++;
+            if (!kw_at(q, "in")) {
+                kprintf("sh: for: expected 'for VAR in WORDS'\n");
+                status = 2;
+                i = done;
+                continue;
+            }
+            q += 2;
+            while (*q) {
+                while (*q == ' ' || *q == '\t')
+                    q++;
+                if (!*q)
+                    break;
+                if (nw >= 16) {
+                    kprintf("sh: for: too many words (max 16)\n");
+                    break;
+                }
+                int wl = 0;
+                while (*q && *q != ' ' && *q != '\t' && wl < 47)
+                    words[nw][wl++] = *q++;
+                words[nw][wl] = 0;
+                nw++;
+            }
+            int ran = 0;
+            for (int w = 0; w < nw; w++) {
+                if (env_set(var, words[w]) != 0) {
+                    kprintf("sh: for: cannot set %s\n", var);
+                    status = 2;
+                    break;
+                }
+                status = run_lines(lines, i + 1, done);
+                ran = 1;
+            }
+            if (!ran)
+                status = 0;
+            i = done;
+            continue;
+        }
+
+        /* stray block keywords */
+        if (kw_at(t, "fi") || kw_at(t, "done") || kw_at(t, "else") ||
+            kw_at(t, "then") || kw_at(t, "do")) {
+            kprintf("sh: syntax error: unexpected `%s'\n", t);
+            status = 2;
+            continue;
+        }
+
+        shell_exec(t);
+        status = last_status;
+    }
+
+    run_lines_depth--;
+    return status;
+}
+
+static int run_script(int node, const char *name, char **argv, int argc)
 {
     if (script_depth >= SCRIPT_DEPTH_MAX) {
         kprintf("sh: script nesting too deep\n");
         return 1;
     }
 
-    int n = fs_read_file(node, script_buf, (int)sizeof(script_buf) - 1);
+    /* Save the caller's script context; restore it on the way out so
+     * a nested script's $1.. do not leak into its caller. */
+    char saved_name[64];
+    char saved_args[9][64];
+    int  saved_nargs = script_nargs;
+    strcpy(saved_name, script_name);
+    for (int i = 0; i < saved_nargs; i++)
+        strcpy(saved_args[i], script_args[i]);
+
+    /* $0 = the name the script was invoked as, $1.. = its arguments. */
+    strncpy(script_name, name, 63);
+    script_name[63] = 0;
+    script_nargs = argc < 9 ? argc : 9;
+    for (int i = 0; i < script_nargs; i++) {
+        strncpy(script_args[i], argv[i], 63);
+        script_args[i][63] = 0;
+    }
+
+    int lvl = script_depth;
+    int n = fs_read_file(node, script_bufs[lvl],
+                         (int)sizeof(script_bufs[0]) - 1);
     if (n < 0) {
         kprintf("sh: %s: cannot read\n", fs_name(node));
+        strcpy(script_name, saved_name);
+        script_nargs = saved_nargs;
+        for (int i = 0; i < saved_nargs; i++)
+            strcpy(script_args[i], saved_args[i]);
         return 1;
     }
-    script_buf[n] = 0;
+    script_bufs[lvl][n] = 0;
 
-    script_depth++;
+    /* Split into lines, skipping a shebang line (#!...) */
+    char **lines = script_lines[lvl];
+    int nlines = 0;
+    char *p = script_bufs[lvl];
 
-    char *p = script_buf;
-
-    /* Skip a shebang line (#!...) */
     if (p[0] == '#' && p[1] == '!') {
         while (*p && *p != '\n')
             p++;
@@ -205,16 +855,28 @@ static int run_script(int node)
         if (linelen > 0 && p[linelen - 1] == '\r')
             p[linelen - 1] = 0;
 
-        if (linelen > 0 && p[0] != '#')
-            shell_exec(p);
+        if (nlines < SCRIPT_LINES_MAX) {
+            lines[nlines++] = p;
+        } else {
+            kprintf("sh: script too long (max %d lines)\n", SCRIPT_LINES_MAX);
+            break;
+        }
 
         if (!nl)
             break;
         p = nl + 1;
     }
 
+    script_depth++;
+    int status = run_lines(lines, 0, nlines);
     script_depth--;
-    return 0;
+
+    strcpy(script_name, saved_name);
+    script_nargs = saved_nargs;
+    for (int i = 0; i < saved_nargs; i++)
+        strcpy(script_args[i], saved_args[i]);
+
+    return status;
 }
 
 /* Look for a program by bare name: try /bin then /scripts (a poor man's PATH) */
@@ -303,7 +965,9 @@ static int dispatch(cmdline_t *cmd)
             kprintf("sh: scripts cannot run in background\n");
             return 127;
         }
-        return run_script(node);
+        /* The script sees $0 = its invoked name and $1.. = the extra
+         * arguments; its exit status is its last command's. */
+        return run_script(node, cmd->argv[0], cmd->argv + 1, cmd->argc - 1);
     }
 
     kprintf("sh: %s: command not found\n", cmd->argv[0]);
@@ -402,17 +1066,19 @@ static int exec_segment(cmdline_t *cmd)
 
 void shell_exec(const char *line)
 {
-    /* Check for pipes: split on '|' (not inside quotes) and execute each segment */
-    char buf[MAX_LINE];
-    strcpy(buf, line);
+    /* Expand $0..$9, $#, $@, $? and $NAME first. The buffer is
+     * per-depth so a nested script cannot clobber the caller's
+     * expanded line (pipe segments point into it). */
+    char *buf = expand_bufs[script_depth];
+    expand_line(line, buf, (int)sizeof(expand_bufs[0]));
 
-    /* Find all pipe positions (outside quotes) */
+    /* Check for pipes: split on '|' (not inside quotes) and execute each segment */
     int in_quote = 0;
     char *pipe_positions[MAX_ARGS];
     int pipe_count = 0;
 
     for (char *p = buf; *p; p++) {
-        if (*p == '"') {
+        if (*p == '"' || *p == '\'') {
             in_quote = !in_quote;
             continue;
         }
@@ -429,7 +1095,7 @@ void shell_exec(const char *line)
         cmdline_t cmd;
         if (parse_line(buf, &cmd) < 0)
             return;
-        exec_segment(&cmd);
+        last_status = exec_segment(&cmd);
         return;
     }
 
@@ -457,7 +1123,7 @@ void shell_exec(const char *line)
                 pipe_reset(pidx[i]);
         cmdline_t cmd;
         if (parse_line(buf, &cmd) >= 0 && cmd.argc > 0)
-            exec_segment(&cmd);
+            last_status = exec_segment(&cmd);
         return;
     }
 
@@ -467,7 +1133,7 @@ void shell_exec(const char *line)
             continue;
         console_set_in_pipe(i > 0 ? pidx[i - 1] : -1);   /* stdin <- prev pipe */
         console_set_out_pipe(i < pipe_count ? pidx[i] : -1); /* stdout -> next */
-        exec_segment(&cmd);
+        last_status = exec_segment(&cmd);
     }
 
     console_set_out_pipe(-1);
