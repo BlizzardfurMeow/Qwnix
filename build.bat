@@ -107,7 +107,7 @@ if errorlevel 1 (
     exit /b 1
 )
 
-for %%p in (hello probe echo cat ls wc grep head tail sort uniq tr rev seq cmp tee find mkdir rmdir touch rm cp mv uname date df chmod chown cc libctest) do (
+for %%p in (hello probe echo cat ls wc grep head tail sort uniq tr rev seq cmp tee find forktest exectest mkdir rmdir touch rm cp mv uname date df chmod chown cc libctest) do (
     %CC% %UFLAGS% -c user\%%p.c -o build\%%p.o
     if errorlevel 1 (
         echo [error] user compile failed: user\%%p.c

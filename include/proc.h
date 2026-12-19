@@ -30,6 +30,9 @@
  *                                          inodes used/total
  *   SYS_CHMOD   18  chmod(path, mode)   -> root or the file's owner
  *   SYS_CHOWN   19  chown(path, uid, gid) -> root only
+ *   SYS_FORK    20  fork()            -> child pid, or 0 in the child
+ *   SYS_WAIT    21  wait(pid)         -> child exit status (blocks)
+ *   SYS_EXEC    22  exec(path, argv)  -> replace this program; never returns
  *
  * open flags: O_RDONLY 0, O_WRONLY 1, O_RDWR 2, O_CREAT 0x400,
  * O_APPEND 0x800. Every path syscall enforces the owner/group/other
@@ -52,6 +55,9 @@
 #define SYS_FSSTAT   17
 #define SYS_CHMOD    18
 #define SYS_CHOWN    19
+#define SYS_FORK     20
+#define SYS_WAIT     21
+#define SYS_EXEC     22
 
 /* Interrupt vector used by the ring-3 syscall stub. int 0x80 collides with
  * Intel's reserved 0x80 (double-fault) vector, which QEMU's TCG decodes as
@@ -69,6 +75,8 @@
 #define ENOENT    2
 #define EIO       5
 #define EBADF     9
+#define ECHILD    10
+#define EAGAIN    11
 #define ENOTDIR   20
 #define EISDIR    21
 #define EINVAL    22

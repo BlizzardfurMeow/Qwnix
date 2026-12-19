@@ -33,6 +33,9 @@
 #define SYS_FSSTAT   17
 #define SYS_CHMOD    18
 #define SYS_CHOWN    19
+#define SYS_FORK     20
+#define SYS_WAIT     21
+#define SYS_EXEC     22
 
 #define O_RDONLY  0x0000
 #define O_WRONLY  0x0001
@@ -44,6 +47,8 @@
 #define ENOENT    2
 #define EIO       5
 #define EBADF     9
+#define ECHILD    10
+#define EAGAIN    11
 #define ENOTDIR   20
 #define EISDIR    21
 #define EINVAL    22
@@ -102,5 +107,19 @@ static inline int sys_chmod(const char *p, unsigned mode)
 { return sys_call3(SYS_CHMOD, (int)(long)p, (int)mode, 0); }
 static inline int sys_chown(const char *p, unsigned uid, unsigned gid)
 { return sys_call3(SYS_CHOWN, (int)(long)p, (int)uid, (int)gid); }
+/* fork(): clone this process - returns the child's pid here, 0 in the
+ * child. wait(pid): the child's exit status; blocks until the child
+ * exits (status 124 on the ~8 s timeout). -ECHILD if pid never existed.
+ * The child inherits the fd table and cwd (both kernel-global).
+ * exec(path, argv): load the program at path into this process -
+ * replaces the code, stack and registers, keeps the pid and the fd
+ * table. argv is a NULL-terminated array of argument strings (argv[0]
+ * is by convention the program name); the kernel copies it onto the
+ * new stack before the old image is overwritten. Never returns on
+ * success. */
+static inline int sys_fork(void)    { return sys_call3(SYS_FORK, 0, 0, 0); }
+static inline int sys_wait(int pid) { return sys_call3(SYS_WAIT, pid, 0, 0); }
+static inline int sys_exec(const char *path, char **argv)
+{ return sys_call3(SYS_EXEC, (int)(long)path, (int)(long)argv, 0); }
 
 #endif /* QWNIX_H */

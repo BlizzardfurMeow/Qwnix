@@ -17,6 +17,7 @@
 #define TS_RUNNING   2   /* on the CPU right now */
 #define TS_PREEMPTED 3   /* saved, runnable again */
 #define TS_ZOMBIE    4   /* exited or faulted; awaiting reap */
+#define TS_WAITING   5   /* blocked in wait(pid); not runnable until woken */
 
 #define TASK_USER    0
 #define TASK_KERNEL  1
@@ -35,6 +36,9 @@ typedef struct {
     uint32_t uesp;        /* saved context: GPR block pointer */
     uint32_t entry;       /* ELF entry point (user tasks only) */
     int      slot;        /* memory slot index (user tasks only) */
+    int      wait_pid;    /* TS_WAITING: pid this task is blocked on */
+    uint32_t wait_ticks;  /* TS_WAITING: ticks blocked (timeout guard) */
+    uint32_t preset_uesp; /* fork: prebuilt first-run frame; 0 = synthesize */
     char     name[16];
 } task_t;
 
@@ -44,6 +48,9 @@ uint32_t sched_ticks(void);      /* timer ticks seen so far */
 
 /* --- task lifecycle --- */
 int  task_spawn(const char *name, int node, int argc, char **argv);
+int  sched_fork(uint32_t *gprs);           /* fork the calling task (SYS_FORK) */
+int  sched_wait_user(int pid, uint32_t *gprs); /* wait(pid) (SYS_WAIT) */
+int  sched_exec_user(const char *path, char **argv); /* exec(path, argv) */
 int  sched_wait(int pid);        /* block until pid exits; returns status */
 void sched_wait_all(void);       /* block until all tasks finish (for `wait`) */
 int  sched_any_active(void);     /* any user task not finished? */

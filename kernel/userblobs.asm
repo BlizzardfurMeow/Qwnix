@@ -41,6 +41,10 @@ global blob_tee_start
 global blob_tee_end
 global blob_find_start
 global blob_find_end
+global blob_forktest_start
+global blob_forktest_end
+global blob_exectest_start
+global blob_exectest_end
 global blob_mkdir_start
 global blob_mkdir_end
 global blob_rmdir_start
@@ -135,6 +139,14 @@ blob_tee_end:
 blob_find_start:
     incbin "build/find.elf"
 blob_find_end:
+
+blob_forktest_start:
+    incbin "build/forktest.elf"
+blob_forktest_end:
+
+blob_exectest_start:
+    incbin "build/exectest.elf"
+blob_exectest_end:
 
 blob_mkdir_start:
     incbin "build/mkdir.elf"

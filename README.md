@@ -11,7 +11,9 @@ interface, a **tiny C compiler** (`cc`) that builds ELF32 programs
 inside the OS, **paging with preemptive multitasking** — each program runs
 in its own address space, and a hardware timer preempts and round-robins
 concurrent tasks — and a **C library** (heap allocation, formatted
-output, string helpers) linked into every program in `/bin`.
+output, string helpers) linked into every program in `/bin`. Programs
+can also **fork child processes** and wait for them (`sys_fork`/
+`sys_wait`).
 
 ## Features
 
@@ -37,7 +39,7 @@ output, string helpers) linked into every program in `/bin`.
 - **Programs in the filesystem** — text files are executable as shell
   scripts; ELF32 executables run as standalone ring-3 programs with an
   `int 0x81` syscall interface (exit/read/write/open/close/mkdir/unlink/
-  rename/opendir/readdir/stat/date/rmdir/fsstat/chmod/chown)
+  rename/opendir/readdir/stat/date/rmdir/fsstat/chmod/chown/fork/wait/exec)
 - **Tiny C compiler** — `cc -o OUT SRC` compiles C source to a standalone
   ELF32 executable inside the OS (recursion, arrays, pointers, loops,
   compound assignment, structs, `unsigned`, `sys_*` builtins, and calls
@@ -55,13 +57,13 @@ output, string helpers) linked into every program in `/bin`.
   run as preemptable tasks; background commands (`cmd &`) run
   concurrently and are reaped by `wait`. A faulting program is killed
   without taking the shell down.
-- **Headless self-test** — `selftest.img` exercises the whole OS (**109
+- **Headless self-test** — `selftest.img` exercises the whole OS (**116
   tests**, including raw-disk persistence checks, hardware cursor
   regression, Tab completion, ring-3 ELF programs, streaming pipes,
   text utilities, permission enforcement, double-indirect large files,
   the C compiler end-to-end, preemptive multitasking with background
-  jobs, paging isolation, fault containment, and C library runtime
-  verification) and prints PASS/FAIL over serial
+  jobs, paging isolation, fault containment, fork/wait, and C library
+  runtime verification) and prints PASS/FAIL over serial
 - **Multiuser** — `/etc/passwd` with hashed passwords, `whoami`/`id`/
   `users`/`su` (password verified), owner/group/other rwx mode bits
   enforced on every path operation, `chmod`/`chown` tools, root bypass
@@ -219,6 +221,8 @@ Standalone ELF32 programs (live in `/bin`, run by name or path):
 | `chown UID:GID F`| change owner/group (root only)               |
 | `cc -o OUT SRC`  | compile C source to an ELF32 executable      |
 | `libctest`       | C library runtime self-test (`LIBC OK`, exit 0) |
+| `forktest`       | fork/wait diagnostic (runs during the self-test) |
+| `exectest`       | exec diagnostic (runs during the self-test) |
 
 ### Users and permissions
 
@@ -313,7 +317,7 @@ The default tree (rebuilt by `format`, otherwise loaded from disk):
 /            root
 /bin         ELF32 programs live here (searched by the shell):
              hello, probe, echo, cat, ls, wc, grep, head, tail,
-             sort, uniq, tr, rev, seq, cmp, tee, find,
+             sort, uniq, tr, rev, seq, cmp, tee, find, forktest, exectest,
              mkdir, rmdir, touch, rm, cp, mv, uname, date, df,
              chmod, chown, cc, libctest
 /etc         motd, passwd (user accounts, mode 0600)
@@ -365,7 +369,7 @@ kernel/shell.c     parser, redirection, script execution, PATH search,
 kernel/tools.c     shell built-ins (cd/pwd/edit/format/identity/misc)
 user/              freestanding C sources of the /bin programs
                    (hello, probe, echo, cat, ls, wc, grep, head, tail,
-                   sort, uniq, tr, rev, seq, cmp, tee, find,
+                   sort, uniq, tr, rev, seq, cmp, tee, find, forktest, exectest,
                    mkdir, rmdir, touch, rm, cp, mv, uname, date, df,
                    chmod, chown, cc)
                    cc.c is the tiny C compiler (~2100 lines): lexer,
@@ -380,10 +384,15 @@ user/linker.ld     links user programs at fixed base 0x100000
 ## Known limitations
 
 - Multitasking is preemptive round-robin over at most 4 concurrent tasks
-  (plus the shell); there is no `fork`, no shared memory between tasks,
-  and no threading. A task blocked reading stdin stalls every context
-  until input arrives, and console output from two tasks can interleave
-  mid-write.
+  (plus the shell). `fork` exists (`sys_fork`/`sys_wait`) but copies the
+  whole 512 KiB slot plus 16 KiB stack on every fork (no copy-on-write),
+  there is no shared memory between tasks, and `exec` (`sys_exec`) replaces
+  the calling task's program in-place (the pid, kernel stack, slot and fd
+  table survive). The child shares the parent's fd table and cwd (both
+  kernel-global, so a child close affects the parent), and `wait` accepts
+  any pid, not just children. A task blocked reading stdin stalls every
+  context until input arrives, and console output from two tasks can
+  interleave mid-write.
 - Passwords use a non-cryptographic FNV-1a hash; there is no password
   change command and no group database beyond the single gid per user.
 - No sparse-file support; the per-file limit is the free space in the
@@ -445,7 +454,7 @@ implemented and verified:
   exposed as syscalls 18/19 and `/bin` tools.
 - **Tools as standalone ELF programs**: `ls` (with `-l`), `cat`, `echo`,
   `wc`, `grep`, `head`, `tail`, `sort`, `uniq`, `tr`, `rev`, `seq`,
-  `cmp`, `tee`, `find`, `mkdir`, `rmdir`, `touch`, `rm`, `cp`, `mv`,
+  `cmp`, `tee`, `find`, `forktest`, `mkdir`, `rmdir`, `touch`, `rm`, `cp`, `mv`,
   `uname`, `date`, `df`, `chmod`, `chown` live in `user/`, are compiled
   to static ELF32 executables, embedded into the kernel by
   `kernel/userblobs.asm`, and seeded into `/bin` at format time (mode
@@ -469,10 +478,11 @@ implemented and verified:
   (`char *` string walks included), arithmetic/relational/logical
   operators, compound assignment (`+=` etc.), the ternary, `++`/`--`,
   `if`/`while`/`for`/`do-while`/`break`/`continue`/`return`, string
-  literals, and all 15 `sys_*` syscall builtins (`sys_exit`/`sys_read`/
+  literals, and all 17 `sys_*` syscall builtins (`sys_exit`/`sys_read`/
   `sys_write`/`sys_open`/`sys_close`/`sys_mkdir`/`sys_unlink`/
   `sys_rename`/`sys_opendir`/`sys_readdir`/`sys_stat`/`sys_date`/
-  `sys_rmdir`/`sys_fsstat`/`sys_chmod`/`sys_chown`). The self-test
+  `sys_rmdir`/`sys_fsstat`/`sys_chmod`/`sys_chown`/`sys_fork`/
+  `sys_wait`). The self-test
   compiles a program exercising recursion,
   arrays, pointers, compound assignment, `break`/`continue`, `do-while`
   and pointer walks, runs it in ring 3, and verifies the exact output
@@ -488,7 +498,7 @@ verified end-to-end.
 
 ### Verification
 
-The selftest passes **109/109**, covering ELF ring-3 execution, the syscall
+The selftest passes **116/116**, covering ELF ring-3 execution, the syscall
 round-trip, streaming pipes, the text utilities (`sort`, `uniq`, `tr`,
 `rev`, `seq`, `cmp`, `tee`, `find` — file arguments and pipe/stdin paths),
 password-verified `su`, owner/group/other
@@ -513,6 +523,12 @@ Multitasking coverage: timer ticks advance under load, two
 background spin programs run concurrently and are reaped by `wait`, the
 shell stays responsive throughout, and a NULL-deref program is killed
 with 'exception 14' while the shell survives and the next command runs.
+Process-model coverage: `forktest` forks a child that exits with status
+7, the parent's blocking `wait` receives that status, the child's memory
+changes stay private, and waiting on a pid that never existed fails with
+ECHLD. `exectest` forks a child that execs itself with new argv, the
+exec'd program sees argc==2 and writes a marker, the parent's `wait`
+receives the exit status, and the parent's own argc is still 1.
 C library coverage: `libctest` runs in ring 3 exercising heap
 alloc/free/reuse, calloc zeroing, oversized-allocation failure, the
 string subset and sprintf/printf formatting; the self-test runs it as a
@@ -556,6 +572,24 @@ interactive boot that runs commands through the keyboard.
   to preemption — the tick never switches context mid-dispatch, since the
   fd table and filesystem state are shared.
 
+- **Process model** (`kernel/sched.c`, `kernel/proc.c`, syscall 20/21/22):
+  `sys_fork()` clones the calling task into a fresh slot — the whole
+  512 KiB program slot plus 16 KiB stack are copied, the child's register
+  frame is built from the parent's saved GPRs with EAX = 0, and the child
+  resumes at the instruction after `int 0x81`. The parent receives the
+  child's pid; the child sees 0. `sys_wait(pid)` parks the caller (state
+  `TS_WAITING`) until the child exits — `task_retire` writes the exit
+  status into the waiter's saved EAX slot and wakes it — or until the
+  ~8 s timeout returns 124. Waiting on a pid that never existed (or
+  oneself) fails with ECHILD. `sys_exec(path, argv)` replaces the calling
+  task's program in-place: the ELF is loaded into the same slot, argc/argv
+  are laid out on the task's stack pages, and a fresh first-run frame
+  resumes at the ELF entry. The pid, kernel stack, slot and fd table
+  survive exec (real unix semantics). The child inherits the global fd
+  table and cwd; there is no copy-on-write and no shared memory yet. The
+  stub passes a pointer to the saved GPR block as a seventh argument so
+  fork can clone it and wait can park on it.
+
 Known scheduler limitations: a task blocked reading stdin stalls every
 context until input arrives; console output from two tasks can interleave
 mid-write; at most 4 concurrent tasks (MAX_TASKS).
@@ -563,7 +597,7 @@ mid-write; at most 4 concurrent tasks (MAX_TASKS).
 ## Qwnix 0.4: a real C library
 
 Qwnix 0.4 also adds a **C library** (`user/libc.c`, `user/libc.h`) linked
-into every program in `/bin` — 22 programs total, including `libctest`,
+into every program in `/bin` — all 32 programs, including `libctest`,
 the library's own runtime self-test.
 
 - **Heap** — `malloc`/`free`/`calloc` over a fixed 64 KiB static array in
@@ -583,7 +617,7 @@ the library's own runtime self-test.
 - **Verification** — `libctest` (seeded into `/bin`) exercises all of the
   above and prints `LIBC OK` / exits 0 when every check passes; the
   self-test runs it as a ring-3 task and checks the exit status and the
-  redirected output. Selftest: **109/109**.
+  redirected output. Selftest: **116/116**.
 
 `cc`-compiled programs now embed the C library: cc emits a two-segment ELF
 with the user code at 0x100000 and a fixed-base libc blob at 0x160000

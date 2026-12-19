@@ -3,9 +3,10 @@
 ;
 ; When a ring-3 program executes int 0x81, the CPU pushes SS/ESP/EFLAGS/CS/EIP
 ; (software interrupts push no error code). The stub saves the GPRs, calls
-; the C dispatcher, then either irets back into the program or - if SYS_EXIT
-; set the exit flag - hands off to sched_task_exit, which retires the task
-; and switches to the next one.
+; the C dispatcher - passing it a pointer to the saved GPR block, which
+; fork clones into the child and wait parks the caller on - then either
+; irets back into the program or, if SYS_EXIT set the exit flag, hands off
+; to sched_task_exit, which retires the task and switches to the next one.
 ;
 ; The IRQ0 stub (vector 0x20) saves the same six GPRs and calls sched_tick;
 ; sched_resume restores any saved context - a preempted task, the preempted
@@ -40,16 +41,22 @@ idt_stub_0x80:
     push esi
     push edi
 
-    ; cdecl args: edi, esi, edx, ecx, ebx, eax (right-to-left)
+    ; cdecl args, right-to-left: gprs, edi, esi, edx, ecx, ebx, eax
+    lea eax, [esp]        ; pointer to the saved GPR block above
+    push eax              ; arg 7: gprs (fork clones it, wait parks on it)
     push edi
     push esi
     push edx
     push ecx
     push ebx
-    push eax
+    ; arg 1: the syscall number. EAX now holds the gprs pointer, so take
+    ; the number from its saved slot in the GPR block: after these six
+    ; pushes esp is 24 below the block base, and the saved EAX slot sits
+    ; at block+20, i.e. [esp + 44].
+    push dword [esp + 44]
 
     call syscall_dispatch
-    add esp, 24           ; drop the 6 argument pushes
+    add esp, 28           ; drop the 7 argument pushes
 
     ; Store the result into the saved EAX slot.
     ; Stack now: [edi][esi][edx][ecx][ebx][eax] <- esp

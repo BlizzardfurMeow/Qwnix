@@ -24,6 +24,7 @@
 #include "io.h"
 #include "mm.h"
 #include "rtc.h"
+#include "sched.h"
 #include "string.h"
 #include "types.h"
 
@@ -31,6 +32,8 @@
 #define EPERM    1
 #define ENOENT   2
 #define EBADF    9
+#define ECHILD   10
+#define EAGAIN   11
 #define EIO      5
 #define ENOTDIR  20
 #define EISDIR   21
@@ -202,7 +205,7 @@ extern void idt_stub_irq0(void);
 extern uint32_t exc_stub_table[32];   /* exception stub addresses (proc_asm.asm) */
 
 int syscall_dispatch(int eax, int ebx, int ecx, int edx,
-                     int esi, int edi);
+                     int esi, int edi, uint32_t *gprs);
 
 /* Syscalls run atomically with respect to preemption: the timer tick
  * checks this counter and never switches context mid-dispatch (the
@@ -294,6 +297,7 @@ void proc_fd_init(void)
     fds[1].node = -3;   /* stdout: console output */
     fds[2].node = -4;   /* stderr: console output */
 }
+
 
 void proc_set_cwd(int node)
 {
@@ -619,7 +623,7 @@ static int sys_date(char *buf, int buflen)
 /* ------------------------------------------------------------------ */
 
 int syscall_dispatch(int eax, int ebx, int ecx, int edx,
-                     int esi, int edi)
+                     int esi, int edi, uint32_t *gprs)
 {
     (void)esi;
     (void)edi;
@@ -642,6 +646,9 @@ int syscall_dispatch(int eax, int ebx, int ecx, int edx,
     case SYS_FSSTAT:  rc = sys_fsstat((int *)ecx);     break;
     case SYS_CHMOD:   rc = sys_chmod((const char *)ebx, ecx); break;
     case SYS_CHOWN:   rc = sys_chown((const char *)ebx, ecx, edx); break;
+    case SYS_FORK:    rc = sched_fork(gprs);           break;
+    case SYS_WAIT:    rc = sched_wait_user(ebx, gprs); break;
+    case SYS_EXEC:    rc = sched_exec_user((const char *)ebx, (char **)ecx); break;
     default:          rc = -EINVAL;                    break;
     }
     in_syscall--;
@@ -709,26 +716,26 @@ uint32_t proc_load_elf(int node, uint32_t dest_phys)
     struct elf32_ehdr eh;
     struct elf32_phdr ph[ELF_MAX_PHDRS];
 
-    if (fs_read_at(node, 0, (char *)&eh, (int)sizeof(eh))
-            != (int)sizeof(eh))
+    int got = fs_read_at(node, 0, (char *)&eh, (int)sizeof(eh));
+    if (got != (int)sizeof(eh))
         return 0;
 
     if (eh.e_ident[0] != 0x7F || eh.e_ident[1] != 'E' ||
         eh.e_ident[2] != 'L' || eh.e_ident[3] != 'F')
         return 0;
-    if (eh.e_ident[4] != 1)          /* ELFCLASS32 */
+    if (eh.e_ident[4] != 1)
         return 0;
-    if (eh.e_type != 2)              /* ET_EXEC */
+    if (eh.e_type != 2)
         return 0;
-    if (eh.e_machine != 3)           /* EM_386 */
+    if (eh.e_machine != 3)
         return 0;
     if (eh.e_phnum == 0 || eh.e_phnum > ELF_MAX_PHDRS ||
         eh.e_phentsize != (uint16_t)sizeof(struct elf32_phdr))
         return 0;
 
     uint32_t phbytes = (uint32_t)eh.e_phnum * eh.e_phentsize;
-    if (fs_read_at(node, eh.e_phoff, (char *)ph, (int)phbytes)
-            != (int)phbytes)
+    got = fs_read_at(node, eh.e_phoff, (char *)ph, (int)phbytes);
+    if (got != (int)phbytes)
         return 0;
 
     for (int i = 0; i < eh.e_phnum; i++) {

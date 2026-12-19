@@ -285,6 +285,49 @@ void selftest(void)
     expect(fs_type(fs_resolve("/tmp/probedir", 0)) == FS_TYPE_DIR,
            "ELF program: mkdir syscall");
 
+    /* --- process model: fork/wait (syscalls 20/21). forktest clones
+     * itself: the child inherits memory, changes it privately, writes a
+     * marker and exits 7; the parent blocks in wait(), gets the status,
+     * verifies its copy was untouched, and checks wait() on a bogus pid
+     * fails with ECHILD. --- */
+
+    shell_exec("/bin/forktest");
+    node = fs_resolve("/tmp/fk_child.txt", 0);
+    expect(node > 0 && file_text(node, buf, sizeof(buf)) == 8 &&
+           strcmp(buf, "child 2\n") == 0,
+           "fork: child ran with inherited memory");
+    node = fs_resolve("/tmp/fk_status.txt", 0);
+    expect(node > 0 && file_text(node, buf, sizeof(buf)) == 1 &&
+           buf[0] == '7',
+           "fork: wait returns the child's exit status");
+    node = fs_resolve("/tmp/fk_parent.txt", 0);
+    expect(node > 0 && file_text(node, buf, sizeof(buf)) == 9 &&
+           strcmp(buf, "parent 1\n") == 0,
+           "fork: child's memory changes stay private");
+    node = fs_resolve("/tmp/fk_echild.txt", 0);
+    expect(node > 0 && file_text(node, buf, sizeof(buf)) == 10 &&
+           strcmp(buf, "echild ok\n") == 0,
+           "fork: wait on a bogus pid fails with ECHILD");
+
+    /* --- exec (syscall 22). exectest forks a child that execs itself
+     * with argv "child"; the exec'd program sees argc==2, writes a
+     * marker file, and exits 0; the parent's wait() gets the status and
+     * its own argc is still 1. --- */
+
+    shell_exec("/bin/exectest");
+    node = fs_resolve("/tmp/ex_child.txt", 0);
+    expect(node > 0 && file_text(node, buf, sizeof(buf)) == 3 &&
+           strcmp(buf, "ok\n") == 0,
+           "exec: child ran the new program with new argv");
+    node = fs_resolve("/tmp/ex_status.txt", 0);
+    expect(node > 0 && file_text(node, buf, sizeof(buf)) == 1 &&
+           buf[0] == '0',
+           "exec: wait receives the exec'd program's status");
+    node = fs_resolve("/tmp/ex_parent.txt", 0);
+    expect(node > 0 && file_text(node, buf, sizeof(buf)) == 9 &&
+           strcmp(buf, "parent 1\n") == 0,
+           "exec: parent keeps running after the child execs");
+
     /* --- multiuser + permissions: mode-bit enforcement, password su,
      * chmod/chown. The password files are created as ROOT before the
      * switch to the user (the user cannot write /tmp), and su reads the
@@ -797,23 +840,49 @@ void selftest(void)
            "persist: ext2 superblock on disk");
 
     /* directory entry for persist.txt inside /tmp, on disk. /tmp holds
-     * many entries from the tool tests above, so its directory can span
-     * several blocks - scan all of them (fs_phys_block returns -1 past
-     * the end of the directory). */
+     * many entries from the tool tests above, so its directory spans
+     * direct and single-indirect blocks - walk the inode straight off
+     * the disk (bypassing the block cache the rest of the test runs
+     * through) and scan every mapped block for the name. */
     int tmp = fs_resolve("/tmp", 0);
     int found = 0;
-    for (int blk = 0; blk < 16 && !found; blk++) {
-        int pbn = fs_phys_block(tmp, blk);
-        if (pbn <= 0)
-            break;
-        if (disk_read(FS_BASE_LBA + (uint32_t)pbn * FS_BLOCK_SECTORS,
-                      dbuf, FS_BLOCK_SECTORS) != 0)
-            break;
-        for (int i = 0; i + 11 <= FS_BLOCK_SIZE; i++)
-            if (memcmp(dbuf + i, "persist.txt", 11) == 0) {
-                found = 1;
-                break;
+    if (tmp > 0) {
+        uint32_t itab_blk = FS_BLK_ITAB + ((uint32_t)(tmp - 1) * FS_INODE_SIZE)
+                             / FS_BLOCK_SIZE;
+        uint32_t itab_off = ((uint32_t)(tmp - 1) * FS_INODE_SIZE)
+                            % FS_BLOCK_SIZE;
+        if (disk_read(FS_BASE_LBA + itab_blk * FS_BLOCK_SECTORS,
+                      dbuf, FS_BLOCK_SECTORS) == 0) {
+            fs_inode_raw_t di;
+            memcpy(&di, dbuf + itab_off, sizeof(di));
+            for (uint32_t blk = 0; blk * FS_BLOCK_SIZE < di.size; blk++) {
+                uint32_t pbn;
+                if (blk < 12) {
+                    pbn = di.block[blk];
+                } else {
+                    /* single-indirect region: read the indirect block */
+                    if (!di.block[12])
+                        continue;
+                    static uint8_t ibuf[FS_BLOCK_SIZE]
+                        __attribute__((aligned(1024)));
+                    if (disk_read(FS_BASE_LBA + di.block[12] * FS_BLOCK_SECTORS,
+                                  ibuf, FS_BLOCK_SECTORS) != 0)
+                        continue;
+                    uint32_t idx = blk - 12;
+                    memcpy(&pbn, ibuf + idx * 4, 4);
+                }
+                if (!pbn)
+                    continue;
+                if (disk_read(FS_BASE_LBA + pbn * FS_BLOCK_SECTORS,
+                              dbuf, FS_BLOCK_SECTORS) != 0)
+                    continue;
+                for (int i = 0; i + 11 <= FS_BLOCK_SIZE; i++)
+                    if (memcmp(dbuf + i, "persist.txt", 11) == 0) {
+                        found = 1;
+                        break;
+                    }
             }
+        }
     }
     expect(found, "persist: directory entry on disk");
 

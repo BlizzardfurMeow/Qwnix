@@ -89,6 +89,36 @@ int  fs_inodes_total(void);
  * raw-disk verification; -1 when unmapped. */
 int  fs_phys_block(int node, int lblock);
 
+/* On-disk layout constants for raw-disk verification in the selftest:
+ * inode-table start block and inode size. The selftest reads inodes
+ * straight off the disk (bypassing the block cache) using these. */
+#define FS_BLK_ITAB      5        /* first inode-table block            */
+#define FS_INODE_SIZE    128      /* bytes per on-disk inode            */
+
+/* One on-disk ext2 inode (128 bytes), for raw-disk verification.
+ * Field order matches the on-disk layout exactly (mode u16, uid u16,
+ * size u32, ...). */
+typedef struct {
+    uint16_t mode;
+    uint16_t uid;
+    uint32_t size;
+    uint32_t atime;
+    uint32_t ctime;
+    uint32_t mtime;
+    uint32_t dtime;
+    uint16_t gid;
+    uint16_t links;
+    uint32_t blocks;
+    uint32_t flags;
+    uint32_t osd1;
+    uint32_t block[15];           /* 12 direct, 1 single, 1 double indirect */
+    uint32_t generation;
+    uint32_t file_acl;
+    uint32_t dir_acl;
+    uint32_t faddr;
+    uint8_t  osd2[12];
+} fs_inode_raw_t;                 /* 128 bytes */
+
 /* Block-cache statistics (cumulative since boot). The FS layer keeps
  * a 32-block LRU cache in front of every read/write; writes stay
  * write-through, so the disk is always the source of truth. The
