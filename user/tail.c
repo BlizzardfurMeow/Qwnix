@@ -6,6 +6,7 @@
  * are printed oldest-first. This matches the builtin tail (last N lines).
  */
 #include "qwnix.h"
+#include "libc.h"
 #include "ulib.h"
 
 #define MAXLINE 256
@@ -19,7 +20,7 @@ static int parse_count(int argc, char **argv, int *out_idx)
     int count = 10;
     int i = 1;
     if (i < argc && argv[i][0] == '-') {
-        if (!ucmpn(argv[i], "-n", 2)) {
+        if (!strncmp(argv[i], "-n", 2)) {
             i++;
             if (i < argc) {
                 const char *p = argv[i];

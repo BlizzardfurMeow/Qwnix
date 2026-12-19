@@ -37,5 +37,6 @@ void *memcpy(void *dst, const void *src, int n);
 void *memset(void *dst, int c, int n);
 char *strdup(const char *s);          /* malloc'd copy; NULL if out of memory */
 char *strchr(const char *s, int c);
+char *strstr(const char *haystack, const char *needle);  /* substring search */
 
 #endif /* LIBC_H */

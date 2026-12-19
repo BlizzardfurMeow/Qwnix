@@ -10,6 +10,7 @@
  * known without any extra stat() per child; -l additionally stats each
  * child for its mode/uid/gid. */
 #include "qwnix.h"
+#include "libc.h"
 #include "ulib.h"
 
 #define MAX_CHILDREN 64
@@ -21,10 +22,9 @@ static int  isdir[MAX_CHILDREN];
 /* out = dir + "/" + name */
 static void join_path(char *out, const char *dir, const char *name)
 {
-    ucopy(out, dir, ulen(dir));
-    out[ulen(dir)] = '/';
-    ucopy(out + ulen(dir) + 1, name, ulen(name));
-    out[ulen(dir) + 1 + ulen(name)] = 0;
+    strcpy(out, dir);
+    strcat(out, "/");
+    strcat(out, name);
 }
 
 /* out = "rwxrwxrwx" from the 9 permission bits */
@@ -57,7 +57,11 @@ int main(int argc, char **argv)
     }
 
     if (st.type == FS_TYPE_FILE) {
-        sys_write(1, ubasename(path), ulen(ubasename(path)));
+        const char *base = path;
+        for (const char *p = path; *p; p++)
+            if (*p == '/')
+                base = p + 1;
+        sys_write(1, base, strlen(base));
         sys_write(1, "\n", 1);
         return 0;
     }
@@ -104,11 +108,11 @@ int main(int argc, char **argv)
                 ms[0] = 'd';
             sys_write(1, ms, 9);
             sys_write(1, " ", 1);
-            sys_write(1, uitoa(uid, num), ulen(num));
+            sys_write(1, uitoa(uid, num), strlen(num));
             sys_write(1, "  ", 2);
-            sys_write(1, uitoa(gid, num), ulen(num));
+            sys_write(1, uitoa(gid, num), strlen(num));
             sys_write(1, "  ", 2);
-            sys_write(1, names[i], ulen(names[i]));
+            sys_write(1, names[i], strlen(names[i]));
             if (isdir[i])
                 sys_write(1, "/", 1);
             sys_write(1, "\n", 1);
@@ -119,7 +123,7 @@ int main(int argc, char **argv)
     /* Column layout, like the builtin. */
     int maxlen = 0;
     for (int i = 0; i < count; i++) {
-        int len = ulen(names[i]) + (isdir[i] ? 1 : 0);
+        int len = strlen(names[i]) + (isdir[i] ? 1 : 0);
         if (len > maxlen)
             maxlen = len;
     }
@@ -135,10 +139,10 @@ int main(int argc, char **argv)
             int idx = c * rows + r2;
             if (idx >= count)
                 continue;
-            sys_write(1, names[idx], ulen(names[idx]));
+            sys_write(1, names[idx], strlen(names[idx]));
             if (isdir[idx])
                 sys_write(1, "/", 1);
-            int nlen = ulen(names[idx]) + (isdir[idx] ? 1 : 0);
+            int nlen = strlen(names[idx]) + (isdir[idx] ? 1 : 0);
             for (int p = nlen; p < colw; p++)
                 sys_write(1, " ", 1);
         }

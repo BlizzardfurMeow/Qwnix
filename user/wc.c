@@ -1,5 +1,6 @@
 /* wc - count lines, words, and characters in files. */
 #include "qwnix.h"
+#include "libc.h"
 #include "ulib.h"
 
 int main(int argc, char **argv)
@@ -50,13 +51,13 @@ int main(int argc, char **argv)
 
         /* Output: "lines words chars path\n" */
         char num[16];
-        sys_write(1, uitoa(lines, num), ulen(num));
+        sys_write(1, uitoa(lines, num), strlen(num));
         sys_write(1, " ", 1);
-        sys_write(1, uitoa(words, num), ulen(num));
+        sys_write(1, uitoa(words, num), strlen(num));
         sys_write(1, " ", 1);
-        sys_write(1, uitoa(chars, num), ulen(num));
+        sys_write(1, uitoa(chars, num), strlen(num));
         sys_write(1, " ", 1);
-        sys_write(1, argv[i], ulen(argv[i]));
+        sys_write(1, argv[i], strlen(argv[i]));
         sys_write(1, "\n", 1);
     }
     return rc;

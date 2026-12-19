@@ -25,6 +25,22 @@ global blob_head_start
 global blob_head_end
 global blob_tail_start
 global blob_tail_end
+global blob_sort_start
+global blob_sort_end
+global blob_uniq_start
+global blob_uniq_end
+global blob_tr_start
+global blob_tr_end
+global blob_rev_start
+global blob_rev_end
+global blob_seq_start
+global blob_seq_end
+global blob_cmp_start
+global blob_cmp_end
+global blob_tee_start
+global blob_tee_end
+global blob_find_start
+global blob_find_end
 global blob_mkdir_start
 global blob_mkdir_end
 global blob_rmdir_start
@@ -87,6 +103,38 @@ blob_head_end:
 blob_tail_start:
     incbin "build/tail.elf"
 blob_tail_end:
+
+blob_sort_start:
+    incbin "build/sort.elf"
+blob_sort_end:
+
+blob_uniq_start:
+    incbin "build/uniq.elf"
+blob_uniq_end:
+
+blob_tr_start:
+    incbin "build/tr.elf"
+blob_tr_end:
+
+blob_rev_start:
+    incbin "build/rev.elf"
+blob_rev_end:
+
+blob_seq_start:
+    incbin "build/seq.elf"
+blob_seq_end:
+
+blob_cmp_start:
+    incbin "build/cmp.elf"
+blob_cmp_end:
+
+blob_tee_start:
+    incbin "build/tee.elf"
+blob_tee_end:
+
+blob_find_start:
+    incbin "build/find.elf"
+blob_find_end:
 
 blob_mkdir_start:
     incbin "build/mkdir.elf"

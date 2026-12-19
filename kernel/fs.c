@@ -153,35 +153,134 @@ static uint8_t scratch[FS_BLOCK_SIZE] __attribute__((aligned(1024)));
 static int ext2_wr_inode(int ino, const ext2_inode_t *di);
 static int ext2_zero_inode(int ino);
 
-/* ---- low-level block IO ---- */
+/* ---- low-level block IO with a block cache ----
+ *
+ * A fully associative LRU cache of FS blocks sits in front of every
+ * read and write. Reads that hit never touch the disk - inode-table
+ * blocks, bitmaps, directory blocks and file data are re-read
+ * constantly by ls, cat and the shell. Writes stay write-through:
+ * the block still goes to the disk immediately (verified by a raw
+ * read-back below), then the cached copy is refreshed, so durability
+ * and the selftest's raw-disk checks are unaffected. A failed write
+ * invalidates the cached copy rather than leaving it stale. */
 
-static int ext2_rd(uint32_t bn, void *buf)
+#define CACHE_BLOCKS 32
+
+static uint8_t cdata[CACHE_BLOCKS][FS_BLOCK_SIZE]
+    __attribute__((aligned(1024)));
+static uint32_t clbn[CACHE_BLOCKS];       /* physical block number   */
+static uint8_t  cvalid[CACHE_BLOCKS];
+static uint32_t cage[CACHE_BLOCKS];       /* LRU stamp, lower = older */
+static uint32_t cseq;
+static uint32_t cache_hits, cache_misses;
+
+static int ext2_rd_raw(uint32_t bn, void *buf)
 {
     return disk_read(FS_BASE_LBA + bn * FS_BLOCK_SECTORS, buf,
                      FS_BLOCK_SECTORS);
 }
 
+/* Find bn in the cache and refresh its LRU stamp; -1 when absent. */
+static int cache_find(uint32_t bn)
+{
+    for (int i = 0; i < CACHE_BLOCKS; i++) {
+        if (cvalid[i] && clbn[i] == bn) {
+            cage[i] = ++cseq;
+            return i;
+        }
+    }
+    return -1;
+}
+
+/* A free slot, or the oldest valid one when the cache is full. */
+static int cache_victim(void)
+{
+    for (int i = 0; i < CACHE_BLOCKS; i++)
+        if (!cvalid[i])
+            return i;
+    int v = 0;
+    for (int i = 1; i < CACHE_BLOCKS; i++)
+        if (cage[i] < cage[v])
+            v = i;
+    return v;
+}
+
+/* Insert or refresh bn with data. Callers use this only after the
+ * disk copy is confirmed, so the cache never runs ahead of the disk. */
+static void cache_put(uint32_t bn, const void *data)
+{
+    int s = cache_find(bn);
+    if (s < 0)
+        s = cache_victim();
+    memcpy(cdata[s], data, FS_BLOCK_SIZE);
+    clbn[s] = bn;
+    cvalid[s] = 1;
+    cage[s] = ++cseq;
+}
+
+static void cache_invalidate(uint32_t bn)
+{
+    for (int i = 0; i < CACHE_BLOCKS; i++)
+        if (cvalid[i] && clbn[i] == bn)
+            cvalid[i] = 0;
+}
+
+static void cache_clear(void)
+{
+    memset(cvalid, 0, sizeof(cvalid));
+}
+
+static int ext2_rd(uint32_t bn, void *buf)
+{
+    int s = cache_find(bn);
+    if (s >= 0) {
+        cache_hits++;
+        memcpy(buf, cdata[s], FS_BLOCK_SIZE);
+        return 0;
+    }
+    cache_misses++;
+    int v = cache_victim();
+    if (ext2_rd_raw(bn, cdata[v]))
+        return -1;
+    clbn[v] = bn;
+    cvalid[v] = 1;
+    cage[v] = ++cseq;
+    memcpy(buf, cdata[v], FS_BLOCK_SIZE);
+    return 0;
+}
+
 static int ext2_wr(uint32_t bn, const void *buf)
 {
     uint32_t lba = FS_BASE_LBA + bn * FS_BLOCK_SECTORS;
-    if (disk_write(lba, buf, FS_BLOCK_SECTORS))
+    if (disk_write(lba, buf, FS_BLOCK_SECTORS)) {
+        cache_invalidate(bn);
         return -1;
+    }
     /* Verify the write landed: some BIOS CHS write paths report
      * success without transferring (or transfer to the wrong place),
      * which would silently corrupt the filesystem. Read the block
-     * back and compare; retry once on mismatch. */
+     * back - raw, bypassing the cache - and compare; retry once on
+     * mismatch. */
     static uint8_t vbuf[FS_BLOCK_SIZE] __attribute__((aligned(1024)));
     for (int attempt = 0; attempt < 2; attempt++) {
-        if (disk_read(lba, vbuf, FS_BLOCK_SECTORS))
+        if (disk_read(lba, vbuf, FS_BLOCK_SECTORS)) {
+            cache_invalidate(bn);
             return -1;
-        if (memcmp(vbuf, buf, FS_BLOCK_SIZE) == 0)
+        }
+        if (memcmp(vbuf, buf, FS_BLOCK_SIZE) == 0) {
+            cache_put(bn, buf);            /* write-through refresh */
             return 0;
+        }
         if (attempt == 0)
             disk_write(lba, buf, FS_BLOCK_SECTORS);   /* retry */
     }
     kprintf("fs: write verify failed (block %u) - disk may be failing\n", bn);
+    cache_invalidate(bn);
     return -1;
 }
+
+int fs_cache_hits(void)   { return (int)cache_hits; }
+int fs_cache_misses(void) { return (int)cache_misses; }
 
 /* ---- bitmaps ---- */
 
@@ -1657,6 +1756,9 @@ static uint32_t ext2_now(void)
 
 void fs_format(void)
 {
+    /* The whole region is rewritten from scratch: drop every cached
+     * block so no stale entry can survive the format. */
+    cache_clear();
     memset(block_bmap, 0, sizeof(block_bmap));
     memset(inode_bmap, 0, sizeof(inode_bmap));
     sb_dirty = gd_dirty = bmap_dirty = imap_dirty = 0;

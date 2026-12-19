@@ -163,6 +163,98 @@ void selftest(void)
     expect(node > 0 && file_text(node, buf, sizeof(buf)) == 4 &&
            strcmp(buf, "abc\n") == 0, "pipe: 3-stage chain");
 
+    /* --- text tools batch: sort / uniq / tr / rev, exercised both as
+     * file arguments and through pipes (the stdin path). --- */
+
+    shell_exec("echo b > /tmp/s.txt");
+    shell_exec("echo a >> /tmp/s.txt");
+    shell_exec("echo c >> /tmp/s.txt");
+    shell_exec("sort /tmp/s.txt > /tmp/sout.txt");
+    node = fs_resolve("/tmp/sout.txt", 0);
+    expect(node > 0 && file_text(node, buf, sizeof(buf)) == 6 &&
+           strcmp(buf, "a\nb\nc\n") == 0, "sort: file argument");
+
+    shell_exec("cat /tmp/s.txt | sort > /tmp/sout2.txt");
+    node = fs_resolve("/tmp/sout2.txt", 0);
+    expect(node > 0 && file_text(node, buf, sizeof(buf)) == 6 &&
+           strcmp(buf, "a\nb\nc\n") == 0, "sort: stdin via pipe");
+
+    shell_exec("echo a > /tmp/u.txt");
+    shell_exec("echo a >> /tmp/u.txt");
+    shell_exec("echo b >> /tmp/u.txt");
+    shell_exec("uniq /tmp/u.txt > /tmp/uout.txt");
+    node = fs_resolve("/tmp/uout.txt", 0);
+    expect(node > 0 && file_text(node, buf, sizeof(buf)) == 4 &&
+           strcmp(buf, "a\nb\n") == 0, "uniq: adjacent duplicates");
+
+    shell_exec("sort /tmp/u.txt | uniq > /tmp/uout2.txt");
+    node = fs_resolve("/tmp/uout2.txt", 0);
+    expect(node > 0 && file_text(node, buf, sizeof(buf)) == 4 &&
+           strcmp(buf, "a\nb\n") == 0, "uniq: sort | uniq pipeline");
+
+    shell_exec("echo hello > /tmp/trin.txt");
+    shell_exec("tr l L /tmp/trin.txt > /tmp/trout.txt");
+    node = fs_resolve("/tmp/trout.txt", 0);
+    expect(node > 0 && file_text(node, buf, sizeof(buf)) == 6 &&
+           strcmp(buf, "heLLo\n") == 0, "tr: character translation");
+
+    shell_exec("echo abc > /tmp/r.txt");
+    shell_exec("rev /tmp/r.txt > /tmp/rout.txt");
+    node = fs_resolve("/tmp/rout.txt", 0);
+    expect(node > 0 && file_text(node, buf, sizeof(buf)) == 4 &&
+           strcmp(buf, "cba\n") == 0, "rev: file argument");
+
+    shell_exec("echo abc | rev > /tmp/rout2.txt");
+    node = fs_resolve("/tmp/rout2.txt", 0);
+    expect(node > 0 && file_text(node, buf, sizeof(buf)) == 4 &&
+           strcmp(buf, "cba\n") == 0, "rev: stdin via pipe");
+
+    /* --- text tools batch 2: seq / cmp / tee / find. --- */
+
+    shell_exec("seq 3 > /tmp/seq1.txt");
+    node = fs_resolve("/tmp/seq1.txt", 0);
+    expect(node > 0 && file_text(node, buf, sizeof(buf)) == 6 &&
+           strcmp(buf, "1\n2\n3\n") == 0, "seq: 1..LAST");
+
+    shell_exec("seq 1 2 6 > /tmp/seq2.txt");
+    node = fs_resolve("/tmp/seq2.txt", 0);
+    expect(node > 0 && file_text(node, buf, sizeof(buf)) == 6 &&
+           strcmp(buf, "1\n3\n5\n") == 0, "seq: FIRST INCR LAST");
+
+    shell_exec("echo a > /tmp/c1.txt");
+    shell_exec("echo b > /tmp/c2.txt");
+    shell_exec("cmp /tmp/c1.txt /tmp/c2.txt > /tmp/cmpout.txt");
+    node = fs_resolve("/tmp/cmpout.txt", 0);
+    expect(node > 0 && file_text(node, buf, sizeof(buf)) == 32 &&
+           strcmp(buf, "differs: byte 1, line 1, char 1\n") == 0,
+           "cmp: first difference");
+
+    /* c1 ("a\n") is a prefix of c3 ("a\nzz\n") -> EOF on the shorter. */
+    shell_exec("echo a > /tmp/c3.txt");
+    shell_exec("echo zz >> /tmp/c3.txt");
+    shell_exec("cmp /tmp/c1.txt /tmp/c3.txt > /tmp/cmpout2.txt");
+    node = fs_resolve("/tmp/cmpout2.txt", 0);
+    expect(node > 0 && file_text(node, buf, sizeof(buf)) == 19 &&
+           strcmp(buf, "EOF on /tmp/c1.txt\n") == 0, "cmp: EOF on shorter file");
+
+    shell_exec("echo tee-test | tee /tmp/tee.txt > /tmp/teeout.txt");
+    node = fs_resolve("/tmp/tee.txt", 0);
+    expect(node > 0 && file_text(node, buf, sizeof(buf)) == 9 &&
+           strcmp(buf, "tee-test\n") == 0, "tee: copy to file");
+    node = fs_resolve("/tmp/teeout.txt", 0);
+    expect(node > 0 && file_text(node, buf, sizeof(buf)) == 9 &&
+           strcmp(buf, "tee-test\n") == 0, "tee: pass-through to stdout");
+
+    shell_exec("mkdir /tmp/fdir");
+    shell_exec("mkdir /tmp/fdir/sub");
+    shell_exec("touch /tmp/fdir/a.txt");
+    shell_exec("find /tmp/fdir > /tmp/fout.txt");
+    node = fs_resolve("/tmp/fout.txt", 0);
+    expect(node > 0 && file_text(node, buf, sizeof(buf)) == 40 &&
+           strstr(buf, "/tmp/fdir/sub") != NULL &&
+           strstr(buf, "/tmp/fdir/a.txt") != NULL,
+           "find: recursive listing");
+
     /* --- ls: directory listing via redirection. Regression guard:
      * the child walk used to be 1-based, so the FIRST entry of every
      * listing came back as "?" while the rest were fine. --- */
@@ -448,6 +540,126 @@ void selftest(void)
         expect(fs_resolve("/tmp/bad_t", 0) < 0, "cc: syntax error, no output");
     }
 
+    /* --- cc: structs (value semantics, '.' member access) and libc
+     * calls with multiple arguments. The multi-arg path emits a runtime
+     * stack-pair swap so cdecl arg1 ends up deepest, which this test
+     * validates via sprintf (5 args), strcmp (2), strncmp (3) and
+     * strcat (2); strlen is the single-arg regression. The program
+     * writes "x=42 c=A n=11\nok\n" (17 bytes) to /tmp/cc_lib.txt:
+     *   p.x = 40, then +2                    42
+     *   p.c = 'A'                            A
+     *   n = strlen("hello")                  5
+     *   strcmp("abc","abd") < 0              n = 1
+     *   strncmp("hello","hexlo",2) == 0      n += 10 -> 11 --- */
+    {
+        static const char clisrc[] =
+            "struct P {\n"
+            "    int x;\n"
+            "    char c;\n"
+            "};\n"
+            "\n"
+            "int main() {\n"
+            "    struct P p;\n"
+            "    char buf[32];\n"
+            "    int n;\n"
+            "    int fd;\n"
+            "\n"
+            "    p.x = 40;\n"
+            "    p.c = 'A';\n"
+            "    p.x = p.x + 2;\n"
+            "\n"
+            "    n = strlen(\"hello\");\n"
+            "    if (strcmp(\"abc\", \"abd\") < 0) n = 1;\n"
+            "    if (strncmp(\"hello\", \"hexlo\", 2) == 0) n += 10;\n"
+            "\n"
+            "    sprintf(buf, \"x=%d c=%c n=%d\\n\", p.x, p.c, n);\n"
+            "    strcat(buf, \"ok\\n\");\n"
+            "\n"
+            "    fd = sys_open(\"/tmp/cc_lib.txt\", 1 | 0x400);\n"
+            "    sys_write(fd, buf, strlen(buf));\n"
+            "    sys_close(fd);\n"
+            "    return 0;\n"
+            "}\n";
+        shell_exec("rm /tmp/cc_l.c");
+        shell_exec("rm /tmp/cc_lt");
+        shell_exec("rm /tmp/cc_lib.txt");
+        int lf = fs_create_file(fs_resolve("/tmp", 0), "cc_l.c");
+        expect(lf > 0, "cc-lib: test source created");
+        expect(fs_write_file(lf, clisrc, (int)sizeof(clisrc) - 1, 0) >= 0 &&
+               fs_size(lf) == (int)sizeof(clisrc) - 1,
+               "cc-lib: test source written");
+        shell_exec("cc -o /tmp/cc_lt /tmp/cc_l.c");
+        node = fs_resolve("/tmp/cc_lt", 0);
+        expect(node > 0 && fs_type(node) == FS_TYPE_FILE,
+               "cc-lib: struct + libc program compiles");
+        shell_exec("/tmp/cc_lt");
+        node = fs_resolve("/tmp/cc_lib.txt", 0);
+        expect(node > 0 && fs_size(node) == 17, "cc-lib: compiled program runs");
+        expect(node > 0 && file_text(node, buf, sizeof(buf)) == 17 &&
+               strcmp(buf, "x=42 c=A n=11\nok\n") == 0,
+               "cc-lib: struct fields and libc args correct");
+    }
+
+    /* --- cc: unsigned semantics. unsigned comparisons use the unsigned
+     * condition codes, >> becomes a logical shift (shr), and char loads
+     * zero-extend (movzbl). The program writes "u=2147483647 n=15\n"
+     * (18 bytes) to /tmp/cc_u.txt:
+     *   u = 5; u = u - 20          0xFFFFFFF1 (wraps around)
+     *   u > 0                      unsigned cc: true    -> n = 1
+     *   u = -1; u = u >> 1         shr: 0x7FFFFFFF      -> n += 2 -> 3
+     *   unsigned char c = 200      movzbl load == 200   -> n += 4 -> 7
+     *   unsigned char struct field movzbl load == 250   -> n += 8 -> 15 --- */
+    {
+        static const char cusrc[] =
+            "struct Q {\n"
+            "    unsigned char b;\n"
+            "};\n"
+            "\n"
+            "int main() {\n"
+            "    unsigned u;\n"
+            "    unsigned char c;\n"
+            "    struct Q q;\n"
+            "    char buf[40];\n"
+            "    int n;\n"
+            "    int fd;\n"
+            "\n"
+            "    n = 0;\n"
+            "    u = 5;\n"
+            "    u = u - 20;\n"
+            "    if (u > 0) n += 1;\n"
+            "    u = -1;\n"
+            "    u = u >> 1;\n"
+            "    if (u == 2147483647) n += 2;\n"
+            "    c = 200;\n"
+            "    if (c == 200) n += 4;\n"
+            "    q.b = 250;\n"
+            "    if (q.b == 250) n += 8;\n"
+            "    sprintf(buf, \"u=%d n=%d\\n\", u, n);\n"
+            "    fd = sys_open(\"/tmp/cc_u.txt\", 1 | 0x400);\n"
+            "    sys_write(fd, buf, strlen(buf));\n"
+            "    sys_close(fd);\n"
+            "    return 0;\n"
+            "}\n";
+        shell_exec("rm /tmp/cc_u.c");
+        shell_exec("rm /tmp/cc_ut");
+        shell_exec("rm /tmp/cc_u.txt");
+        int uf = fs_create_file(fs_resolve("/tmp", 0), "cc_u.c");
+        expect(uf > 0, "cc-unsigned: test source created");
+        expect(fs_write_file(uf, cusrc, (int)sizeof(cusrc) - 1, 0) >= 0 &&
+               fs_size(uf) == (int)sizeof(cusrc) - 1,
+               "cc-unsigned: test source written");
+        shell_exec("cc -o /tmp/cc_ut /tmp/cc_u.c");
+        node = fs_resolve("/tmp/cc_ut", 0);
+        expect(node > 0 && fs_type(node) == FS_TYPE_FILE,
+               "cc-unsigned: program compiles");
+        shell_exec("/tmp/cc_ut");
+        node = fs_resolve("/tmp/cc_u.txt", 0);
+        expect(node > 0 && fs_size(node) == 18, "cc-unsigned: compiled program runs");
+        expect(node > 0 && file_text(node, buf, sizeof(buf)) == 18 &&
+               strcmp(buf, "u=2147483647 n=15\n") == 0,
+               "cc-unsigned: unsigned semantics correct");
+    }
+
     /* --- multitasking: two background spin programs + wait --- */
     {
         static const char spin1src[] =
@@ -584,16 +796,25 @@ void selftest(void)
     expect(ok && (uint8_t)dbuf[56] == 0x53 && (uint8_t)dbuf[57] == 0xEF,
            "persist: ext2 superblock on disk");
 
-    /* directory entry for persist.txt inside /tmp, on disk */
+    /* directory entry for persist.txt inside /tmp, on disk. /tmp holds
+     * many entries from the tool tests above, so its directory can span
+     * several blocks - scan all of them (fs_phys_block returns -1 past
+     * the end of the directory). */
     int tmp = fs_resolve("/tmp", 0);
-    int pbn = fs_phys_block(tmp, 0);
-    ok = (pbn > 0 &&
-          disk_read(FS_BASE_LBA + (uint32_t)pbn * FS_BLOCK_SECTORS,
-                    dbuf, FS_BLOCK_SECTORS) == 0);
     int found = 0;
-    for (int i = 0; ok && i + 11 <= FS_BLOCK_SIZE; i++)
-        if (memcmp(dbuf + i, "persist.txt", 11) == 0)
-            found = 1;
+    for (int blk = 0; blk < 16 && !found; blk++) {
+        int pbn = fs_phys_block(tmp, blk);
+        if (pbn <= 0)
+            break;
+        if (disk_read(FS_BASE_LBA + (uint32_t)pbn * FS_BLOCK_SECTORS,
+                      dbuf, FS_BLOCK_SECTORS) != 0)
+            break;
+        for (int i = 0; i + 11 <= FS_BLOCK_SIZE; i++)
+            if (memcmp(dbuf + i, "persist.txt", 11) == 0) {
+                found = 1;
+                break;
+            }
+    }
     expect(found, "persist: directory entry on disk");
 
     /* file content, on disk */
@@ -606,6 +827,45 @@ void selftest(void)
         if (memcmp(dbuf + i, "disk-persist", 12) == 0)
             found = 1;
     expect(found, "persist: file data on disk");
+
+    /* --- block cache: reads are served from the in-kernel LRU cache,
+     * writes stay write-through (the raw checks above prove the disk
+     * side). Eviction must reload correctly, and an overwrite must be
+     * visible through the cache. --- */
+    {
+        int ca = fs_create_file(fs_resolve("/tmp", 0), "cache_a.txt");
+        expect(ca > 0 && fs_write_file(ca, "cache-alpha-12345", 17, 0) >= 0 &&
+               fs_size(ca) == 17,
+               "cache: small file written");
+
+        int h0 = fs_cache_hits();
+        expect(file_text(ca, buf, sizeof(buf)) == 17 &&
+               strcmp(buf, "cache-alpha-12345") == 0 &&
+               fs_cache_hits() > h0,
+               "cache: read served from cache");
+
+        /* A 40-block file churns the 32-slot cache completely, so
+         * cache_a's blocks are evicted and must reload from disk. */
+        int cb = fs_create_file(fs_resolve("/tmp", 0), "cache_b.txt");
+        expect(cb > 0, "cache: big file created");
+        for (int i = 0; i < 40; i++) {
+            for (int j = 0; j < FS_BLOCK_SIZE; j++)
+                dbuf[j] = (char)('A' + (j & 31));
+            fs_write_file(cb, dbuf, FS_BLOCK_SIZE, i ? 1 : 0);
+        }
+        expect(fs_size(cb) == 40 * FS_BLOCK_SIZE, "cache: big file size");
+
+        int m0 = fs_cache_misses();
+        expect(file_text(ca, buf, sizeof(buf)) == 17 &&
+               strcmp(buf, "cache-alpha-12345") == 0 &&
+               fs_cache_misses() > m0,
+               "cache: eviction reloads from disk");
+
+        expect(fs_write_file(ca, "cache-omega-99999", 17, 0) >= 0 &&
+               file_text(ca, buf, sizeof(buf)) == 17 &&
+               strcmp(buf, "cache-omega-99999") == 0,
+               "cache: overwrite visible through cache");
+    }
 
     /* ATA fallback backend: write/read round-trip on a scratch block
      * (the image's last block is unused, and the `format` test below

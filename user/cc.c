@@ -7,8 +7,10 @@
  * Usage:  cc [-o OUTFILE] SOURCE.c
  *
  * Supported subset:
- *   - types: int, char, unsigned (accepted, treated as signed), void;
- *     pointers (any depth of *), arrays with constant sizes
+ *   - types: int, char, unsigned, void; pointers (any depth of *),
+ *     arrays with constant sizes. unsigned affects < > <= >= (unsigned
+ *     setcc), >> (shr instead of sar) and zero-extension of char loads;
+ *     / % and /= %= stay signed, function returns are treated as signed
  *   - declarations with initializers: constants, char literals, string
  *     literals (char arrays and char* / char[] = "text")
  *   - statements: blocks, if/else, while, do-while, for (C99-style
@@ -25,10 +27,19 @@
  *     sys_chmod, sys_chown - calling them compiles straight to
  *     "mov eax, N; ...; int 0x81" (args in EBX/ECX/EDX, <= 3 args)
  *
- * Not supported: structs, unions, enums, typedefs, floats, long/short,
+ *   - structs: "struct NAME { type field; ... };" definitions and
+ *     "struct NAME var;" locals with '.' member access (value semantics;
+ *     no struct pointers, no '->')
+ *   - libc: the functions in libc_blob.h (malloc, sprintf, strlen, ...)
+ *     compile to a cdecl call into the embedded libc blob; calls with
+ *     2+ args emit a runtime stack-pair swap
+ *
+ * Not supported: unions, enums, typedefs, floats, long/short,
  * variadic functions, multiple translation units, #include (lines
  * starting with '#' are skipped), sizeof, pointer arithmetic scaling
- * for + / - (use indexing, which does scale), unsigned semantics.
+ * for + / - (use indexing, which does scale), unsigned / % (signed
+ * only), unsigned function returns, pointees treated as signed,
+ * struct pointers and '->'.
  *
  * Implementation: one-pass precedence-climbing parser emitting x86
  * directly ("result in EAX"), no AST. Locals live in an ebp-relative
@@ -40,6 +51,7 @@
 
 #include "qwnix.h"
 #include "ulib.h"
+#include "libc_blob.h"
 
 #define CC_BASE      0x00100000      /* load address, matches linker.ld */
 #define CC_MAX_SRC   (64 * 1024)     /* source size limit               */
@@ -47,6 +59,7 @@
 #define CC_MAX_ROD   (16 * 1024)     /* string literal limit            */
 #define CC_MAX_DAT   (16 * 1024)     /* initialized data limit          */
 #define CC_MAX_FN    64
+#define TEXT_OFF     128             /* code starts at file offset 128 (2 phdrs + padding) */
 #define CC_MAX_GV    128
 #define CC_MAX_LV    256
 #define CC_MAX_FIX   512
@@ -108,7 +121,7 @@ enum {
     P_ASSIGN, P_EQ, P_NE, P_LT, P_GT, P_LE, P_GE,
     P_ANDAND, P_OROR, P_PLUSPLUS, P_MINUSMINUS,
     P_PLUSEQ, P_MINEQ, P_STAREQ, P_SLASHEQ, P_PCTEQ,
-    P_SHL, P_SHR,
+    P_SHL, P_SHR, P_ARROW, P_DOT,
     /* keywords (T_KW values) */
     K_INT, K_CHAR, K_VOID, K_UNSIGNED,
     K_IF, K_ELSE, K_WHILE, K_FOR, K_DO, K_RETURN, K_BREAK, K_CONTINUE,
@@ -178,7 +191,7 @@ static const struct { const char *t; int v; } p2[] = {
     { ">>", P_SHR },      { "<=", P_LE },
     { ">=", P_GE },       { "==", P_EQ },
     { "!=", P_NE },       { "&&", P_ANDAND },
-    { "||", P_OROR },
+    { "||", P_OROR },     { "->", P_ARROW },
 };
 
 static const struct { const char *t; int v; } p1[] = {
@@ -193,7 +206,7 @@ static const struct { const char *t; int v; } p1[] = {
     { "!", P_BANG },    { "~", P_TILDE },
     { "?", P_QUEST },   { ":", P_COLON },
     { "=", P_ASSIGN },  { "<", P_LT },
-    { ">", P_GT },
+    { ">", P_GT },      { ".", P_DOT },
 };
 
 static const struct { const char *t; int v; } kw[] = {
@@ -393,6 +406,7 @@ static int lex_one(void)
 struct gvar {
     char name[CC_NAME_MAX];
     int es, pes;            /* value size (1=char, 4=other), pointee size */
+    int us, arr_us;         /* unsigned flag: the scalar / array elements */
     int off;                /* offset in dat[] */
     int isarr;
     int arr_es;             /* element size when isarr (1 or 4) */
@@ -413,10 +427,12 @@ static int nfn;
 struct lvar {
     char name[CC_NAME_MAX];
     int es, pes;
+    int us, arr_us;         /* unsigned flag: the scalar / array elements */
     int off;                /* negative offset from ebp */
     int isarr;
     int arr_es;
     int bytes;              /* slot size when isarr */
+    int cur_sdef;           /* struct definition index (-1 = not a struct) */
 };
 static struct lvar lv[CC_MAX_LV];
 static int nlv;
@@ -425,7 +441,7 @@ static int frame_used;      /* bytes allocated below ebp in this function */
 struct fixup {
     int sec;                /* 0=code, 1=dat */
     int pos;                /* offset of the 4-byte field */
-    int kind;               /* 0=call(name) 1=global addr(name) 2=string addr(idx) */
+    int kind;               /* 0=call(name) 1=global addr(name) 2=string addr(idx) 3=libc call(name) */
     int idx;
     char nm[CC_NAME_MAX];
 };
@@ -439,8 +455,28 @@ struct loopctx {
 static struct loopctx lp[CC_MAX_NEST];
 static int nlp;
 
+/* struct definitions */
+#define CC_MAX_STRUCT 32
+#define CC_MAX_FIELDS 32
+struct sfield {
+    char name[CC_NAME_MAX];
+    int es, pes;          /* field type: 1=char, 4=int, or pointer */
+    int us;               /* unsigned flag */
+    int off;              /* offset within the struct */
+};
+struct sdef {
+    char name[CC_NAME_MAX];
+    int size;             /* total struct size in bytes */
+    int nfields;
+    struct sfield fields[CC_MAX_FIELDS];
+};
+static struct sdef sdefs[CC_MAX_STRUCT];
+static int nsdef;
+
 static int cur_es, cur_pes;   /* type of the expression just parsed */
+static int cur_us;            /* 1 = the expression just parsed is unsigned */
 static int addr_mode;         /* 1: primaries leave addresses, not values */
+static int cur_sdef = -1;     /* struct type of the last identifier (-1 = not a struct) */
 
 static struct lvar *find_lv(const char *n)
 {
@@ -463,6 +499,14 @@ static struct func *find_fn(const char *n)
     for (int i = 0; i < nfn; i++)
         if (ucmp(fn[i].name, n) == 0)
             return &fn[i];
+    return 0;
+}
+
+static struct sdef *find_sdef(const char *n)
+{
+    for (int i = 0; i < nsdef; i++)
+        if (ucmp(sdefs[i].name, n) == 0)
+            return &sdefs[i];
     return 0;
 }
 
@@ -570,18 +614,18 @@ static int rod_add(const char *s, int len)
 #define POP_EBX()     eb(0x5B)
 #define XCHG_EAX_CX() eb(0x91)
 
-/* eax = [eax], sign-extended for char */
-static void emit_load_eax(int es)
+/* eax = [eax]; char loads sign-extend unless the type is unsigned */
+static void emit_load_eax(int es, int us)
 {
-    if (es == 1) { eb(0x0F); eb(0xBE); eb(0x00); }  /* movsx eax,byte[eax] */
-    else         { eb(0x8B); eb(0x00); }            /* mov eax,[eax]       */
+    if (es == 1) { eb(0x0F); eb(us ? 0xB6 : 0xBE); eb(0x00); } /* movzx/movsx */
+    else         { eb(0x8B); eb(0x00); }                        /* mov eax,[eax] */
 }
 
 /* ecx = [eax] */
-static void emit_load_ecx(int es)
+static void emit_load_ecx(int es, int us)
 {
-    if (es == 1) { eb(0x0F); eb(0xBE); eb(0x08); }  /* movsx ecx,byte[eax] */
-    else         { eb(0x8B); eb(0x08); }            /* mov ecx,[eax]       */
+    if (es == 1) { eb(0x0F); eb(us ? 0xB6 : 0xBE); eb(0x08); } /* movzx/movsx */
+    else         { eb(0x8B); eb(0x08); }                        /* mov ecx,[eax] */
 }
 
 /* [ecx] = eax (low byte for char) */
@@ -684,14 +728,14 @@ static void emit_local_store(int off, int es)
     }
 }
 
-/* eax = [ebp+off] */
-static void emit_local_load(int off, int es)
+/* eax = [ebp+off]; char loads sign-extend unless unsigned */
+static void emit_local_load(int off, int es, int us)
 {
     if (off >= -128 && off <= 127) {
-        if (es == 1) { eb(0x0F); eb(0xBE); eb(0x45); eb(off); }
+        if (es == 1) { eb(0x0F); eb(us ? 0xB6 : 0xBE); eb(0x45); eb(off); }
         else         { eb(0x8B); eb(0x45); eb(off); }
     } else {
-        if (es == 1) { eb(0x0F); eb(0xBE); eb(0x85); ed(off); }
+        if (es == 1) { eb(0x0F); eb(us ? 0xB6 : 0xBE); eb(0x85); ed(off); }
         else         { eb(0x8B); eb(0x85); ed(off); }
     }
 }/* ------------------------------------------------------------------ */
@@ -709,6 +753,7 @@ static int addr_valid;      /* last addr_mode parse produced a real lvalue */
 static int addr_is_arr;     /* ... and it was an array (for &) */
 static int addr_ptr;        /* ... and eax holds a pointer's own slot: an
                              * index into it must first load the value */
+static int addr_elem_us;    /* element signedness of the array being indexed */
 
 static void parse_expr(void);
 static void parse_cond(void);
@@ -751,20 +796,40 @@ static int syscall_number(const char *nm)
     return -1;
 }
 
+static int libc_func_index(const char *nm)
+{
+    for (int i = 0; i < N_LIBC_FUNCS; i++)
+        if (ucmp(nm, libc_funcs[i].name) == 0)
+            return i;
+    return -1;
+}
+
 /* --- type parsing (declarations and casts) --- */
 
-static int parse_type_from(int first, int *base_es, int *stars)
+static int parse_type_from(int first, int *base_es, int *stars, int *us)
 {
+    *us = 0;
     int t = first;
     if (t == K_UNSIGNED) {
+        *us = 1;
         t = next_tok();
         if (t == K_INT)       *base_es = 4;
         else if (t == K_CHAR) *base_es = 1;
-        else { cerror("'unsigned' must modify 'int' or 'char'"); return 0; }
+        else {
+            /* bare "unsigned" means "unsigned int" */
+            unget_tok(t);
+            *base_es = 4;
+        }
     } else if (t == K_INT)                 *base_es = 4;
     else if (t == K_CHAR)                  *base_es = 1;
     else if (t == K_VOID)                  *base_es = 0;
-    else if (t == K_STRUCT || t == K_ENUM || t == K_TYPEDEF ||
+    else if (t == K_STRUCT) {
+        /* structs are only declared as "struct NAME var;" statements;
+         * they are not a type usable in casts, params, or globals yet */
+        cerror("struct types may only be used as 'struct NAME var;' declarations");
+        return 0;
+    }
+    else if (t == K_ENUM || t == K_TYPEDEF ||
              t == K_FLOAT || t == K_DOUBLE || t == K_LONG || t == K_SHORT) {
         cerror("this type is not supported by this tiny compiler");
         return 0;
@@ -823,6 +888,37 @@ static void do_call(const char *nm)
         return;
     }
 
+    /* libc functions use the cdecl convention: the first argument must sit
+     * at [esp+4] once the call has pushed the return address. cc pushes
+     * arguments left-to-right, which puts arg1 at the HIGHEST address -
+     * correct only for a single argument. For 2+ args, reverse the pushed
+     * block in place (swap pairs through eax/ecx). All arguments are fully
+     * evaluated and on the stack by this point, so no register is live
+     * across a call and clobbering eax/ecx is safe. (cc's own functions
+     * keep left-to-right pushes; parse_function maps parameter k to
+     * [ebp + 8 + 4*(npar-1-k)] to match.) */
+    if (libc_func_index(nm) >= 0) {
+        if (nargs > 8) { cerror("too many arguments for a libc call"); return; }
+        for (int i = 0; i < nargs / 2; i++) {
+            int a = 4 * i;
+            int b = 4 * (nargs - 1 - i);
+            eb(0x8B); eb(0x44); eb(0x24); eb(a);   /* mov eax, [esp+a]   */
+            eb(0x8B); eb(0x4C); eb(0x24); eb(b);   /* mov ecx, [esp+b]   */
+            eb(0x89); eb(0x44); eb(0x24); eb(b);   /* mov [esp+b], eax   */
+            eb(0x89); eb(0x4C); eb(0x24); eb(a);   /* mov [esp+a], ecx   */
+        }
+        eb(0xE8);
+        int p = clen;
+        ed(0);
+        fix_add(0, p, 3, 0, nm);  /* sec 0 = code, kind 3 = libc call */
+        if (nargs > 0) {
+            if (4 * nargs <= 127) { eb(0x83); eb(0xC4); eb(4 * nargs); }
+            else                  { eb(0x81); eb(0xC4); ed(4 * nargs); }
+        }
+        cur_es = 4; cur_pes = 0; cur_us = 0;  /* assume int return */
+        return;
+    }
+
     struct func *f = fn_get(nm);
     if (!f)
         return;
@@ -831,7 +927,7 @@ static void do_call(const char *nm)
         if (4 * nargs <= 127) { eb(0x83); eb(0xC4); eb(4 * nargs); }
         else                  { eb(0x81); eb(0xC4); ed(4 * nargs); }
     }
-    cur_es = f->ret_es; cur_pes = 0;
+    cur_es = f->ret_es; cur_pes = 0; cur_us = 0;  /* returns are signed */
 }
 
 /* --- primary --- */
@@ -840,6 +936,8 @@ static void parse_primary(void)
 {
     addr_is_arr = 0;
     addr_ptr = 0;
+    addr_elem_us = 0;
+    cur_us = 0;                  /* literals/calls default to signed */
     int t = next_tok();
     if (cc_err)
         return;
@@ -904,10 +1002,19 @@ static void parse_primary(void)
 
         struct lvar *l = find_lv(nm);
         if (l) {
+            /* remember the struct type (if any) so postfix '.' / '->' know it */
+            cur_sdef = l->cur_sdef;
             if (l->isarr) {
                 emit_local_addr(l);          /* arrays decay to their address */
                 cur_es = 4; cur_pes = l->arr_es;
                 addr_is_arr = 1;
+                addr_elem_us = l->us;        /* element signedness for '[' */
+                addr_valid = addr_mode ? 1 : 0;
+            } else if (l->cur_sdef >= 0) {
+                /* struct variable: eax = the struct's address in BOTH modes;
+                 * the '.' postfix adds the field offset and loads/stores. */
+                emit_local_addr(l);
+                cur_es = 4; cur_pes = 0;
                 addr_valid = addr_mode ? 1 : 0;
             } else if (l->pes != 0) {
                 if (addr_mode) {
@@ -915,18 +1022,18 @@ static void parse_primary(void)
                     emit_local_addr(l);
                     addr_ptr = 1;
                 } else {
-                    /* value use (*p, p[i]): p's value IS the address */
-                    emit_local_load(l->off, l->es);
+                    /* value use (*p, p[i], p->field): p's value IS the address */
+                    emit_local_load(l->off, l->es, 0);
                 }
                 cur_es = l->es; cur_pes = l->pes;
                 addr_valid = addr_mode ? 1 : 0;
             } else if (addr_mode) {
                 emit_local_addr(l);          /* scalar lvalue: its address */
-                cur_es = l->es; cur_pes = 0;
+                cur_es = l->es; cur_pes = 0; cur_us = l->us;
                 addr_valid = 1;
             } else {
-                emit_local_load(l->off, l->es);
-                cur_es = l->es; cur_pes = 0;
+                emit_local_load(l->off, l->es, l->us);
+                cur_es = l->es; cur_pes = 0; cur_us = l->us;
                 addr_valid = 0;
             }
             return;
@@ -934,10 +1041,12 @@ static void parse_primary(void)
 
         struct gvar *g = find_gv(nm);
         if (g) {
+            cur_sdef = -1;  /* globals are not struct variables */
             if (g->isarr) {
                 emit_global_addr(g);
                 cur_es = 4; cur_pes = g->arr_es;
                 addr_is_arr = 1;
+                addr_elem_us = g->us;        /* element signedness for '[' */
                 addr_valid = addr_mode ? 1 : 0;
             } else if (g->pes != 0) {
                 if (addr_mode) {
@@ -945,18 +1054,18 @@ static void parse_primary(void)
                     addr_ptr = 1;
                 } else {
                     emit_global_addr(g);
-                    emit_load_eax(g->es);      /* p's value */
+                    emit_load_eax(g->es, 0);   /* p's value (an address) */
                 }
                 cur_es = g->es; cur_pes = g->pes;
                 addr_valid = addr_mode ? 1 : 0;
             } else if (addr_mode) {
                 emit_global_addr(g);
-                cur_es = g->es; cur_pes = 0;
+                cur_es = g->es; cur_pes = 0; cur_us = g->us;
                 addr_valid = 1;
             } else {
                 emit_global_addr(g);
-                emit_load_eax(g->es);
-                cur_es = g->es; cur_pes = 0;
+                emit_load_eax(g->es, g->us);
+                cur_es = g->es; cur_pes = 0; cur_us = g->us;
                 addr_valid = 0;
             }
             return;
@@ -972,10 +1081,10 @@ static void parse_primary(void)
 }
 
 /* --- ++/-- : eax holds the operand's address; es is its size --- */
-static void emit_incdec(int es, int is_plus, int prefix)
+static void emit_incdec(int es, int us, int is_plus, int prefix)
 {
     PUSH_EAX();                          /* [addr] */
-    emit_load_ecx(es);                   /* ecx = old value */
+    emit_load_ecx(es, us);               /* ecx = old value */
     if (!prefix)
         PUSH_ECX();                      /* postfix: keep old for result */
     if (is_plus) { eb(0x83); eb(0xC1); eb(0x01); }   /* add ecx, 1 */
@@ -1003,6 +1112,7 @@ static void emit_incdec(int es, int is_plus, int prefix)
 static void parse_index_tail(void)
 {
     int pes = cur_pes;
+    int eus = addr_elem_us;    /* capture before the index parse resets it */
     addr_is_arr = 0;
     if (pes == 0) {
         cerror("value is not an array or pointer");
@@ -1025,8 +1135,8 @@ static void parse_index_tail(void)
     POP_ECX();                          /* ecx = base */
     eb(0x01); eb(0xC8);                 /* add eax, ecx -> base+idx*pes */
     if (!addr_mode)
-        emit_load_eax(pes);             /* load the element */
-    cur_es = pes; cur_pes = 0;
+        emit_load_eax(pes, eus);        /* load the element */
+    cur_es = pes; cur_pes = 0; cur_us = eus;
     addr_valid = addr_mode ? 1 : 0;
 }
 
@@ -1047,6 +1157,43 @@ static void parse_postfix(void)
             parse_index_tail();
             if (cc_err)
                 return;
+            continue;
+        }
+        if (t == P_ARROW) {
+            cerror("'->' requires a struct pointer, which this compiler does not support yet; use '.'");
+            return;
+        }
+        if (t == P_DOT) {
+            /* direct member access: s.field. parse_primary left the struct's
+             * ADDRESS in eax (lea) in both modes; add the field offset, then
+             * load the field value unless we are building an lvalue. */
+            int field_t = next_tok();
+            if (field_t != T_ID) { cerror("expected field name after '.'"); return; }
+            char fname[CC_NAME_MAX];
+            int j = 0;
+            while (tok_name[j] && j < CC_NAME_MAX - 1) { fname[j] = tok_name[j]; j++; }
+            fname[j] = 0;
+            if (cur_sdef < 0) { cerror("'.' requires a struct variable"); return; }
+            struct sdef *sd = &sdefs[cur_sdef];
+            int off = -1, fes = 4, fpes = 0, fus = 0;
+            for (int k = 0; k < sd->nfields; k++) {
+                if (ucmp(sd->fields[k].name, fname) == 0) {
+                    off = sd->fields[k].off;
+                    fes = sd->fields[k].es;
+                    fpes = sd->fields[k].pes;
+                    fus = sd->fields[k].us;
+                    break;
+                }
+            }
+            if (off < 0) { cerror("unknown struct field"); return; }
+            if (off != 0) {
+                if (off <= 127) { eb(0x83); eb(0xC0); eb(off); }  /* add eax, imm8 */
+                else            { eb(0x05); ed(off); }             /* add eax, imm32 */
+            }
+            if (!addr_mode)
+                emit_load_eax(fes, fus);      /* value use: load the field */
+            cur_es = fes; cur_pes = fpes; cur_us = fus;
+            addr_valid = addr_mode ? 1 : 0;
             continue;
         }
         if (t == P_PLUSPLUS || t == P_MINUSMINUS) {
@@ -1077,7 +1224,7 @@ static void parse_postfix(void)
                 cerror("operator cannot be applied to this expression");
                 return;
             }
-            emit_incdec(cur_es, t == P_PLUSPLUS, 0);
+            emit_incdec(cur_es, cur_us, t == P_PLUSPLUS, 0);
             return;
         }
         unget_tok(t);
@@ -1101,8 +1248,8 @@ static void parse_unary(void)
     if (t == P_LPAREN) {
         int t2 = next_tok();
         if (t2 == K_INT || t2 == K_CHAR || t2 == K_VOID || t2 == K_UNSIGNED) {
-            int base_es, stars;
-            if (!parse_type_from(t2, &base_es, &stars))
+            int base_es, stars, us;
+            if (!parse_type_from(t2, &base_es, &stars, &us))
                 return;
             if (base_es == 0) {
                 cerror("cannot cast to void");
@@ -1114,8 +1261,8 @@ static void parse_unary(void)
             addr_mode = sav;
             if (cc_err)
                 return;
-            if (stars > 0) { cur_es = 4; cur_pes = base_es; }
-            else           { cur_es = base_es; cur_pes = 0; }
+            if (stars > 0) { cur_es = 4; cur_pes = base_es; cur_us = 0; }
+            else           { cur_es = base_es; cur_pes = 0; cur_us = us; }
             addr_valid = 0;
             return;
         }
@@ -1134,7 +1281,7 @@ static void parse_unary(void)
         eb(0x85); eb(0xC0);                    /* test eax, eax */
         eb(0x0F); eb(0x95); eb(0xC1);          /* setne cl */
         eb(0x0F); eb(0xB6); eb(0xC1);          /* movzx eax, cl */
-        cur_es = 4; cur_pes = 0;
+        cur_es = 4; cur_pes = 0; cur_us = 0;   /* result is a signed int */
         addr_valid = 0;
         return;
     }
@@ -1191,8 +1338,8 @@ static void parse_unary(void)
             cerror("value is not a pointer");
             return;
         }
-        emit_load_eax(pes);
-        cur_es = pes; cur_pes = 0;
+        emit_load_eax(pes, 0);         /* pointees are treated as signed */
+        cur_es = pes; cur_pes = 0; cur_us = 0;
         addr_valid = 0;
         return;
     }
@@ -1207,7 +1354,7 @@ static void parse_unary(void)
             return;
         }
         int pointee = addr_is_arr ? cur_pes : cur_es;
-        cur_es = 4; cur_pes = pointee;
+        cur_es = 4; cur_pes = pointee; cur_us = 0;  /* pointers are signed */
         addr_valid = 0;
         return;
     }
@@ -1224,7 +1371,7 @@ static void parse_unary(void)
             cerror("operator cannot be applied to this expression");
             return;
         }
-        emit_incdec(cur_es, t == P_PLUSPLUS, 1);
+        emit_incdec(cur_es, cur_us, t == P_PLUSPLUS, 1);
         cur_pes = 0;
         addr_valid = 0;
         return;
@@ -1262,10 +1409,15 @@ static void parse_mul(void)
             unget_tok(t);
             break;
         }
+        int lus = cur_us;
         if (!bin_setup(parse_unary))
             return;
+        if ((t == P_SLASH || t == P_PCT) && (lus | cur_us)) {
+            cerror("'/' and '%' are signed-only in this compiler");
+            return;
+        }
         emit_binop(t);
-        cur_es = 4; cur_pes = 0;
+        cur_es = 4; cur_pes = 0; cur_us = lus | cur_us;
     }
 }
 
@@ -1280,10 +1432,11 @@ static void parse_add(void)
             unget_tok(t);
             break;
         }
+        int lus = cur_us;
         if (!bin_setup(parse_mul))
             return;
         emit_binop(t);
-        cur_es = 4; cur_pes = 0;
+        cur_es = 4; cur_pes = 0; cur_us = lus | cur_us;
     }
 }
 
@@ -1298,11 +1451,13 @@ static void parse_shift(void)
             unget_tok(t);
             break;
         }
+        int lus = cur_us;                 /* the left operand decides */
         if (!bin_setup(parse_add))
             return;
-        if (t == P_SHL) { eb(0xD3); eb(0xE0); }   /* shl eax, cl */
-        else            { eb(0xD3); eb(0xF8); }   /* sar eax, cl */
-        cur_es = 4; cur_pes = 0;
+        if (t == P_SHL)      { eb(0xD3); eb(0xE0); }   /* shl eax, cl */
+        else if (lus)        { eb(0xD3); eb(0xE8); }   /* shr eax, cl */
+        else                 { eb(0xD3); eb(0xF8); }   /* sar eax, cl */
+        cur_es = 4; cur_pes = 0; cur_us = lus | cur_us;
     }
 }
 
@@ -1322,10 +1477,17 @@ static void parse_rel(void)
             unget_tok(t);
             break;
         }
+        int lus = cur_us;
         if (!bin_setup(parse_shift))
             return;
+        if (lus | cur_us) {               /* unsigned: use the unsigned cc */
+            if (t == P_LT)      setop = 0x92;   /* setb  */
+            else if (t == P_GT) setop = 0x97;   /* seta  */
+            else if (t == P_LE) setop = 0x82;   /* setbe */
+            else                setop = 0x86;   /* setae */
+        }
         emit_cmp_setcc(setop);
-        cur_es = 4; cur_pes = 0;
+        cur_es = 4; cur_pes = 0; cur_us = 0;    /* comparisons yield int */
     }
 }
 
@@ -1345,8 +1507,8 @@ static void parse_eq(void)
         }
         if (!bin_setup(parse_rel))
             return;
-        emit_cmp_setcc(setop);
-        cur_es = 4; cur_pes = 0;
+        emit_cmp_setcc(setop);            /* equality: signedness-agnostic */
+        cur_es = 4; cur_pes = 0; cur_us = 0;
     }
 }
 
@@ -1361,10 +1523,11 @@ static void parse_band(void)
             unget_tok(t);
             break;
         }
+        int lus = cur_us;
         if (!bin_setup(parse_eq))
             return;
         emit_binop(P_AMP);
-        cur_es = 4; cur_pes = 0;
+        cur_es = 4; cur_pes = 0; cur_us = lus | cur_us;
     }
 }
 
@@ -1379,10 +1542,11 @@ static void parse_bxor(void)
             unget_tok(t);
             break;
         }
+        int lus = cur_us;
         if (!bin_setup(parse_band))
             return;
         emit_binop(P_CARET);
-        cur_es = 4; cur_pes = 0;
+        cur_es = 4; cur_pes = 0; cur_us = lus | cur_us;
     }
 }
 
@@ -1397,10 +1561,11 @@ static void parse_bor(void)
             unget_tok(t);
             break;
         }
+        int lus = cur_us;
         if (!bin_setup(parse_bxor))
             return;
         emit_binop(P_PIPE);
-        cur_es = 4; cur_pes = 0;
+        cur_es = 4; cur_pes = 0; cur_us = lus | cur_us;
     }
 }
 
@@ -1427,7 +1592,7 @@ static void parse_land(void)
     patch_jump(p2, clen);
     eb(0x31); eb(0xC0);                  /* xor eax, eax */
     patch_jump(pj, clen);                /* Lend: */
-    cur_es = 4; cur_pes = 0;
+    cur_es = 4; cur_pes = 0; cur_us = 0;
 }
 
 static void parse_lor(void)
@@ -1454,7 +1619,7 @@ static void parse_lor(void)
     eb(0xB8); ed(1);                     /* mov eax, 1 */
     patch_jump(pj, clen);                /* Lend: */
     patch_jump(pj2, clen);
-    cur_es = 4; cur_pes = 0;
+    cur_es = 4; cur_pes = 0; cur_us = 0;
 }
 
 /* --- ternary ?: --- */
@@ -1471,7 +1636,7 @@ static void parse_cond(void)
     }
     int pjz = emit_test_jcc(0x84);      /* jz Lfalse */
     parse_expr();                         /* true branch */
-    int es_t = cur_es, pes_t = cur_pes;
+    int es_t = cur_es, pes_t = cur_pes, us_t = cur_us;
     if (cc_err)
         return;
     int pj = emit_jmp();
@@ -1480,7 +1645,7 @@ static void parse_cond(void)
     if (pc != P_COLON) { cerror("expected ':' in conditional expression"); return; }
     parse_cond();                         /* false branch */
     patch_jump(pj, clen);                /* Lend: */
-    cur_es = es_t; cur_pes = pes_t;
+    cur_es = es_t; cur_pes = pes_t; cur_us = us_t | cur_us;
 }
 
 /* --- assignment --- */
@@ -1488,6 +1653,11 @@ static void parse_cond(void)
 static void do_assign_store(int op)
 {
     int es = cur_es;                     /* LHS element size */
+    int us = cur_us;                     /* LHS signedness */
+    if ((op == P_SLASHEQ || op == P_PCTEQ) && us) {
+        cerror("'/=' and '%=' are signed-only in this compiler");
+        return;
+    }
     addr_ptr = 0;                        /* eax is the target address */
     PUSH_EAX();                          /* [addr] */
     if (op == P_ASSIGN) {
@@ -1496,6 +1666,7 @@ static void do_assign_store(int op)
             return;
         POP_ECX();                       /* ecx = addr */
         emit_store_ecx(es);              /* [addr] = eax */
+        cur_us = us;                     /* the result has the LHS type */
         return;                          /* cur_es/cur_pes = LHS type */
     }
     /* compound: += -= *= /= %=
@@ -1505,7 +1676,7 @@ static void do_assign_store(int op)
      * restore it afterwards. Stack at entry: [addr]; after the push:
      * [addr, lhs]. parse_assign() is stack-neutral, so popping restores
      * lhs then addr in that order. */
-    emit_load_ecx(es);                   /* ecx = LHS value */
+    emit_load_ecx(es, us);               /* ecx = LHS value */
     PUSH_ECX();                          /* [addr, lhs] - survives the RHS */
     parse_assign();                      /* eax = RHS */
     if (cc_err)
@@ -1530,6 +1701,7 @@ static void do_assign_store(int op)
         if (es == 1) { eb(0x88); eb(0x0A); }   /* mov [edx], cl */
         else         { eb(0x89); eb(0x0A); }   /* mov [edx], ecx */
     }
+    cur_us = us;                         /* the result has the LHS type */
 }
 
 static void parse_assign(void)
@@ -1580,7 +1752,7 @@ static void parse_expr(void)
 static void parse_stmt(void);
 static void parse_block_inner(void);
 static void parse_function(const char *nm, int ret_es, int stars);
-static void parse_global(int base_es, int stars);
+static void parse_global(int base_es, int stars, int us);
 
 /* allocate a local slot below ebp; returns its (negative) offset */
 static int alloc_local(int bytes)
@@ -1620,9 +1792,9 @@ static void emit_str_init_local(int off, int rod_idx, int len)
     patch32(0, jp, top - jp - 4);
 }
 
-/* A local declaration; base_es/stars from the type keyword.
+/* A local declaration; base_es/stars/us from the type keyword.
  * Consumes the declarator list through the final ';'. */
-static void parse_local_decl(int base_es, int stars)
+static void parse_local_decl(int base_es, int stars, int us)
 {
     for (;;) {
         int t = next_tok();
@@ -1637,10 +1809,12 @@ static void parse_local_decl(int base_es, int stars)
         struct lvar *v = &lv[nlv++];
         ucopy(v->name, nm, CC_NAME_MAX - 1);
         v->name[CC_NAME_MAX - 1] = 0;
+        v->cur_sdef = -1;
         int es, pes;
         if (stars > 0) { es = 4; pes = (stars == 1 ? base_es : 4); }
         else           { es = base_es; pes = 0; }
-        v->es = es; v->pes = pes; v->isarr = 0; v->arr_es = 0; v->bytes = 0;
+        v->es = es; v->pes = pes; v->us = us; v->arr_us = us;
+        v->isarr = 0; v->arr_es = 0; v->bytes = 0;
 
         int t2 = next_tok();
         if (t2 == P_LBRACK) {
@@ -1799,9 +1973,9 @@ static void parse_stmt(void)
         if (t3 == P_SEMI) {
             /* empty */
         } else if (t3 == K_INT || t3 == K_CHAR || t3 == K_VOID || t3 == K_UNSIGNED) {
-            int base_es, stars;
-            if (!parse_type_from(t3, &base_es, &stars)) return;
-            parse_local_decl(base_es, stars);        /* consumes ';' */
+            int base_es, stars, us;
+            if (!parse_type_from(t3, &base_es, &stars, &us)) return;
+            parse_local_decl(base_es, stars, us);    /* consumes ';' */
             if (cc_err) return;
         } else {
             unget_tok(t3);
@@ -1900,10 +2074,45 @@ static void parse_stmt(void)
         return;
     }
 
+    if (t == K_STRUCT) {
+        /* struct variable declaration: struct NAME var; */
+        int nt = next_tok();
+        if (nt != T_ID) { cerror("expected struct name"); return; }
+        char snm[CC_NAME_MAX];
+        int i = 0;
+        while (tok_name[i] && i < CC_NAME_MAX - 1) { snm[i] = tok_name[i]; i++; }
+        snm[i] = 0;
+        struct sdef *sd = find_sdef(snm);
+        if (!sd) { cerror("unknown struct type"); return; }
+        int vt = next_tok();
+        if (vt != T_ID) { cerror("expected variable name"); return; }
+        char vnm[CC_NAME_MAX];
+        int j = 0;
+        while (tok_name[j] && j < CC_NAME_MAX - 1) { vnm[j] = tok_name[j]; j++; }
+        vnm[j] = 0;
+        if (find_lv(vnm)) { cerror("duplicate local variable"); return; }
+        if (nlv >= CC_MAX_LV) { cerror("too many local variables"); return; }
+        struct lvar *v = &lv[nlv++];
+        ucopy(v->name, vnm, CC_NAME_MAX - 1);
+        v->name[CC_NAME_MAX - 1] = 0;
+        v->es = 4;   /* the struct itself is not a scalar value */
+        v->pes = 0;
+        v->us = 0;
+        v->arr_us = 0;
+        v->isarr = 0;
+        v->arr_es = 0;
+        v->bytes = sd->size;
+        v->off = alloc_local(sd->size);
+        v->cur_sdef = (int)(sd - sdefs);  /* remember which struct */
+        int st = next_tok();
+        if (st != P_SEMI) { cerror("expected ';' after struct variable"); return; }
+        return;
+    }
+
     if (t == K_INT || t == K_CHAR || t == K_VOID || t == K_UNSIGNED) {
-        int base_es, stars;
-        if (!parse_type_from(t, &base_es, &stars)) return;
-        parse_local_decl(base_es, stars);
+        int base_es, stars, us;
+        if (!parse_type_from(t, &base_es, &stars, &us)) return;
+        parse_local_decl(base_es, stars, us);
         return;
     }
 
@@ -1931,8 +2140,8 @@ static void parse_function(const char *nm, int ret_es_base, int stars)
         unget_tok(t);
         for (;;) {
             int pt = next_tok();
-            int base_es, stars2;
-            if (!parse_type_from(pt, &base_es, &stars2)) {
+            int base_es, stars2, pus;
+            if (!parse_type_from(pt, &base_es, &stars2, &pus)) {
                 nlv = nlv0; frame_used = 0; return;
             }
             int nt = next_tok();
@@ -1948,7 +2157,9 @@ static void parse_function(const char *nm, int ret_es_base, int stars)
             if (nlv >= CC_MAX_LV) { cerror("too many locals"); nlv = nlv0; frame_used = 0; return; }
             struct lvar *v = &lv[nlv++];
             ucopy(v->name, pn, CC_NAME_MAX - 1); v->name[CC_NAME_MAX - 1] = 0;
-            v->es = es; v->pes = pes; v->isarr = 0; v->arr_es = 0; v->bytes = 0;
+            v->es = es; v->pes = pes; v->us = pus; v->arr_us = 0;
+            v->isarr = 0; v->arr_es = 0; v->bytes = 0;
+            v->cur_sdef = -1;
             v->off = 8 + 4 * f->npar;          /* [ebp+8], [ebp+12], ... */
             f->par_es[f->npar] = es; f->par_pes[f->npar] = pes;
             f->npar++;
@@ -1994,7 +2205,7 @@ static void parse_function(const char *nm, int ret_es_base, int stars)
 }
 
 /* a top-level declaration: variables (globals) or a function */
-static void parse_global(int base_es, int stars)
+static void parse_global(int base_es, int stars, int us)
 {
     for (;;) {
         int t = next_tok();
@@ -2016,7 +2227,8 @@ static void parse_global(int base_es, int stars)
         int es, pes;
         if (stars > 0) { es = 4; pes = (stars == 1 ? base_es : 4); }
         else           { es = base_es; pes = 0; }
-        g->es = es; g->pes = pes; g->isarr = 0; g->arr_es = 0;
+        g->es = es; g->pes = pes; g->us = us; g->arr_us = us;
+        g->isarr = 0; g->arr_es = 0;
 
         int arr_bytes = 0;
         if (t2 == P_LBRACK) {
@@ -2068,6 +2280,68 @@ static void parse_global(int base_es, int stars)
     }
 }
 
+/* struct definition: struct NAME { type field; ... }; */
+static void parse_struct_def(void)
+{
+    int t = next_tok();
+    if (t != T_ID) { cerror("expected struct name"); return; }
+    char nm[CC_NAME_MAX];
+    int i = 0;
+    while (tok_name[i] && i < CC_NAME_MAX - 1) { nm[i] = tok_name[i]; i++; }
+    nm[i] = 0;
+
+    if (find_sdef(nm)) { cerror("duplicate struct definition"); return; }
+    if (nsdef >= CC_MAX_STRUCT) { cerror("too many struct definitions"); return; }
+    struct sdef *sd = &sdefs[nsdef++];
+    ucopy(sd->name, nm, CC_NAME_MAX - 1);
+    sd->name[CC_NAME_MAX - 1] = 0;
+    sd->nfields = 0;
+    sd->size = 0;
+
+    t = next_tok();
+    if (t != P_LBRACE) { cerror("expected '{' for struct body"); return; }
+
+    for (;;) {
+        t = next_tok();
+        if (t == P_RBRACE) break;
+        if (t == P_EOF) { cerror("unexpected EOF in struct body"); return; }
+        unget_tok(t);
+
+        /* parse field type */
+        int base_es, stars, fus;
+        int ft = next_tok();
+        if (ft == K_STRUCT) { cerror("struct fields cannot be structs (yet)"); return; }
+        if (!parse_type_from(ft, &base_es, &stars, &fus)) return;
+        if (stars > 0) { cerror("struct fields cannot be pointers (yet)"); return; }
+
+        int nt = next_tok();
+        if (nt != T_ID) { cerror("expected field name"); return; }
+        char fn[CC_NAME_MAX];
+        int j = 0;
+        while (tok_name[j] && j < CC_NAME_MAX - 1) { fn[j] = tok_name[j]; j++; }
+        fn[j] = 0;
+
+        if (sd->nfields >= CC_MAX_FIELDS) { cerror("too many fields"); return; }
+        struct sfield *f = &sd->fields[sd->nfields++];
+        ucopy(f->name, fn, CC_NAME_MAX - 1);
+        f->name[CC_NAME_MAX - 1] = 0;
+        f->es = base_es;
+        f->pes = 0;
+        f->us = fus;
+        f->off = sd->size;
+        sd->size += base_es;
+        sd->size = (sd->size + 3) & ~3;  /* align to 4 bytes */
+
+        /* expect ';' after field */
+        int st = next_tok();
+        if (st != P_SEMI) { cerror("expected ';' after field"); return; }
+    }
+
+    /* expect ';' after '}' */
+    t = next_tok();
+    if (t != P_SEMI) { cerror("expected ';' after struct definition"); return; }
+}
+
 /* whole translation unit */
 static void parse_program(void)
 {
@@ -2075,10 +2349,13 @@ static void parse_program(void)
         int t = next_tok();
         if (t == P_EOF) return;
         if (cc_err) return;
-        if (t == K_INT || t == K_CHAR || t == K_VOID || t == K_UNSIGNED) {
-            int base_es, stars;
-            if (!parse_type_from(t, &base_es, &stars)) return;
-            parse_global(base_es, stars);
+        if (t == K_STRUCT) {
+            parse_struct_def();
+            if (cc_err) return;
+        } else if (t == K_INT || t == K_CHAR || t == K_VOID || t == K_UNSIGNED) {
+            int base_es, stars, us;
+            if (!parse_type_from(t, &base_es, &stars, &us)) return;
+            parse_global(base_es, stars, us);
             if (cc_err) return;
         } else {
             cerror("expected a declaration or function at top level");
@@ -2111,13 +2388,21 @@ static void emit_entry_stub(void)
 
 static void resolve_fixups(void)
 {
-    int rod_off = 96 + clen;
+    int rod_off = TEXT_OFF + clen;
     int dat_off = rod_off + rlen;
     for (int i = 0; i < nfx; i++) {
         int val = 0;
         if (fx[i].kind == 0) {                    /* call: rel32 */
             struct func *f = find_fn(fx[i].nm);
-            if (!f || f->code_off < 0) { cerror("undefined function"); return; }
+            if (!f || f->code_off < 0) {
+                cc_err = 1;                       /* name the function */
+                out("cc: line ");
+                outi(cc_line);
+                out(": error: undefined function: ");
+                out(fx[i].nm);
+                out("\n");
+                return;
+            }
             /* rel32 is relative to the NEXT instruction (pos + 4), so the
              * displacement is target - (pos + 4). fx[i].pos is the offset of
              * the 4-byte field (right after the E8 opcode), captured after
@@ -2129,12 +2414,24 @@ static void resolve_fixups(void)
             val = CC_BASE + dat_off + g->off;
         } else if (fx[i].kind == 2) {             /* string address */
             val = CC_BASE + rod_off + fx[i].idx;
+        } else if (fx[i].kind == 3) {             /* libc call: absolute */
+            /* find the function address in the libc_funcs table */
+            unsigned int addr = 0;
+            for (int j = 0; j < N_LIBC_FUNCS; j++) {
+                if (ucmp(fx[i].nm, libc_funcs[j].name) == 0) {
+                    addr = libc_funcs[j].addr;
+                    break;
+                }
+            }
+            if (!addr) { cerror("undefined libc function"); return; }
+            /* rel32 is relative to the NEXT instruction (pos + 4) */
+            val = addr - (CC_BASE + TEXT_OFF + fx[i].pos + 4);
         }
         patch32(fx[i].sec, fx[i].pos, val);
     }
 }
 
-static char elfhdr[96];
+static char elfhdr[TEXT_OFF];  /* 128 bytes: ehdr (52) + 2 phdrs (64) + padding */
 static int eh_p;
 static void ehb(int v) { elfhdr[eh_p++] = (char)(unsigned char)v; }
 static void ehw(int v) { ehb(v); ehb(v >> 8); }
@@ -2151,17 +2448,18 @@ static void build_elfhdr(void)
     ehw(2);                                       /* e_type   ET_EXEC */
     ehw(3);                                       /* e_machine EM_386 */
     ehd(1);                                       /* e_version        */
-    ehd(CC_BASE + 96 + entry_off);                /* e_entry          */
+    ehd(CC_BASE + TEXT_OFF + entry_off);          /* e_entry          */
     ehd(52);                                      /* e_phoff          */
     ehd(0);                                       /* e_shoff          */
     ehd(0);                                       /* e_flags          */
     ehw(52);                                      /* e_ehsize         */
     ehw(32);                                      /* e_phentsize      */
-    ehw(1);                                       /* e_phnum          */
+    ehw(2);                                       /* e_phnum          */
     ehw(0);                                       /* e_shentsize      */
     ehw(0);                                       /* e_shnum          */
     ehw(0);                                       /* e_shstrndx       */
-    int total = 96 + clen + rlen + dlen;
+    int total = TEXT_OFF + clen + rlen + dlen;
+    /* PHDR 0: user code (CC_BASE .. CC_BASE+total) */
     ehd(1);                                       /* p_type   PT_LOAD */
     ehd(0);                                       /* p_offset         */
     ehd(CC_BASE);                                 /* p_vaddr          */
@@ -2170,7 +2468,16 @@ static void build_elfhdr(void)
     ehd(total);                                   /* p_memsz          */
     ehd(7);                                       /* p_flags  RWX     */
     ehd(0x1000);                                  /* p_align          */
-    while (eh_p < 96) ehb(0);                     /* pad to TEXT_OFF  */
+    /* PHDR 1: libc blob (LIBC_BASE .. LIBC_BASE+LIBC_MEMSZ) */
+    ehd(1);                                       /* p_type   PT_LOAD */
+    ehd(total);                                   /* p_offset         */
+    ehd(LIBC_BASE);                               /* p_vaddr          */
+    ehd(LIBC_BASE);                               /* p_paddr          */
+    ehd(LIBC_FILESZ);                             /* p_filesz         */
+    ehd(LIBC_MEMSZ);                              /* p_memsz          */
+    ehd(7);                                       /* p_flags  RWX     */
+    ehd(1);                                       /* p_align          */
+    while (eh_p < TEXT_OFF) ehb(0);               /* pad to TEXT_OFF  */
 }
 
 static int write_elf(const char *path)
@@ -2179,10 +2486,11 @@ static int write_elf(const char *path)
     int fd = sys_open(path, O_WRONLY | O_CREAT);
     if (fd < 0) { out("cc: cannot create output file\n"); return 1; }
     build_elfhdr();
-    if (sys_write(fd, elfhdr, 96) != 96 ||
+    if (sys_write(fd, elfhdr, TEXT_OFF) != TEXT_OFF ||
         sys_write(fd, code, clen)   != clen ||
         sys_write(fd, rod, rlen)    != rlen ||
-        sys_write(fd, dat, dlen)    != dlen) {
+        sys_write(fd, dat, dlen)    != dlen ||
+        sys_write(fd, (const char *)libc_blob, LIBC_FILESZ) != LIBC_FILESZ) {
         sys_close(fd);
         out("cc: error writing output\n");
         return 1;

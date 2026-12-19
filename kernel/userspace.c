@@ -11,6 +11,14 @@ extern uint8_t blob_wc_start[],    blob_wc_end[];
 extern uint8_t blob_grep_start[],  blob_grep_end[];
 extern uint8_t blob_head_start[],  blob_head_end[];
 extern uint8_t blob_tail_start[],  blob_tail_end[];
+extern uint8_t blob_sort_start[],  blob_sort_end[];
+extern uint8_t blob_uniq_start[],  blob_uniq_end[];
+extern uint8_t blob_tr_start[],    blob_tr_end[];
+extern uint8_t blob_rev_start[],   blob_rev_end[];
+extern uint8_t blob_seq_start[],   blob_seq_end[];
+extern uint8_t blob_cmp_start[],   blob_cmp_end[];
+extern uint8_t blob_tee_start[],   blob_tee_end[];
+extern uint8_t blob_find_start[],  blob_find_end[];
 extern uint8_t blob_mkdir_start[], blob_mkdir_end[];
 extern uint8_t blob_rmdir_start[], blob_rmdir_end[];
 extern uint8_t blob_touch_start[], blob_touch_end[];
@@ -35,6 +43,14 @@ static struct user_blob blobs[] = {
     { "grep",  blob_grep_start,  blob_grep_end },
     { "head",  blob_head_start,  blob_head_end },
     { "tail",  blob_tail_start,  blob_tail_end },
+    { "sort",  blob_sort_start,  blob_sort_end },
+    { "uniq",  blob_uniq_start,  blob_uniq_end },
+    { "tr",    blob_tr_start,    blob_tr_end },
+    { "rev",   blob_rev_start,   blob_rev_end },
+    { "seq",   blob_seq_start,   blob_seq_end },
+    { "cmp",   blob_cmp_start,   blob_cmp_end },
+    { "tee",   blob_tee_start,   blob_tee_end },
+    { "find",  blob_find_start,  blob_find_end },
     { "mkdir", blob_mkdir_start, blob_mkdir_end },
     { "rmdir", blob_rmdir_start, blob_rmdir_end },
     { "touch", blob_touch_start, blob_touch_end },

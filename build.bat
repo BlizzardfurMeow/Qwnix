@@ -59,10 +59,21 @@ rem ---------------------------------------------------------------------------
 echo [USER] user programs
 rem -g0: no debug sections. The kernel incbins every user ELF whole, so
 rem debug info would bloat kernel.elf past the 0xA0000 ISA-hole limit.
-set "UFLAGS=%CFLAGS% -Iuser -g0"
+rem -ffunction-sections/-fdata-sections + --gc-sections below: every
+rem tool links the whole of ulib.o/libc.o, and the kernel image grows by
+rem the sum of all tool ELFs - garbage-collecting unreferenced functions
+rem keeps that sum (and both kernels) well under the ISA-hole limit as
+rem /bin grows.
+set "UFLAGS=%CFLAGS% -Iuser -Ibuild -g0 -ffunction-sections -fdata-sections"
 rem %TARGET% must be here too: without it, zig cc links for the NATIVE
 rem Windows target (lld-link / COFF) and rejects the ELF objects.
-set "ULFLAGS=%TARGET% -nostdlib -T user\linker.ld"
+rem -z max-page-size=16: lld defaults to 4 KiB segment file-offset
+rem alignment, which pads every tool ELF with ~4 KB of dead space before
+rem .text (the kernel incbins the whole file). With 16-byte alignment the
+rem first LOAD sits right after the program headers - hello.elf drops from
+rem 4652 to 812 bytes. The kernel loader reads segments by raw p_offset
+rem (proc.c), so unaligned file offsets are fine.
+set "ULFLAGS=%TARGET% -nostdlib -T user\linker.ld -Wl,--gc-sections -Wl,-z,max-page-size=16"
 nasm -felf32 -o build\ustart.o user\start.asm
 if errorlevel 1 exit /b 1
 %CC% %UFLAGS% -c user\ulib.c -o build\ulib.o
@@ -75,7 +86,28 @@ if errorlevel 1 (
     echo [error] user compile failed: user\libc.c
     exit /b 1
 )
-for %%p in (hello probe echo cat ls wc grep head tail mkdir rmdir touch rm cp mv uname date df chmod chown cc libctest) do (
+
+rem Build the libc blob for cc embedding: fixed-base ELF at 0x160000 with
+rem a _start stub and --no-gc-sections so all libc code is preserved.
+echo [BLOB] build libc blob for cc
+if not exist user mkdir user 2>nul
+nasm -felf32 -o build\libc_stub.o user\libc_stub.asm
+if errorlevel 1 (
+    echo [error] blob compile failed: user\libc_stub.asm
+    exit /b 1
+)
+%CC% %TARGET% -nostdlib "-Wl,--no-gc-sections" -T user\libc_embed.ld -o build\libc_embed.elf build\libc_stub.o build\libc.o
+if errorlevel 1 (
+    echo [error] blob link failed
+    exit /b 1
+)
+python -I tools\mklibc_blob.py build\libc_embed.elf user\libc_blob.h
+if errorlevel 1 (
+    echo [error] blob extraction failed
+    exit /b 1
+)
+
+for %%p in (hello probe echo cat ls wc grep head tail sort uniq tr rev seq cmp tee find mkdir rmdir touch rm cp mv uname date df chmod chown cc libctest) do (
     %CC% %UFLAGS% -c user\%%p.c -o build\%%p.o
     if errorlevel 1 (
         echo [error] user compile failed: user\%%p.c

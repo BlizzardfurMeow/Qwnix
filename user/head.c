@@ -1,6 +1,7 @@
 /* head - print the first N lines of a file (default 10).
  * Usage: head [-n N] FILE   or   head -N FILE */
 #include "qwnix.h"
+#include "libc.h"
 #include "ulib.h"
 
 static int parse_count(int argc, char **argv, int *out_idx)
@@ -8,7 +9,7 @@ static int parse_count(int argc, char **argv, int *out_idx)
     int count = 10;
     int i = 1;
     if (i < argc && argv[i][0] == '-') {
-        if (!ucmpn(argv[i], "-n", 2)) {
+        if (!strncmp(argv[i], "-n", 2)) {
             i++;
             if (i < argc) {
                 int v = 0;

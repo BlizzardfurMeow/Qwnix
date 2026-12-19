@@ -22,7 +22,9 @@ output, string helpers) linked into every program in `/bin`.
 - **Persistent storage** — a real **ext2** filesystem (rev 0, 1024-byte
   blocks — mountable on any Linux host) lives at LBA 2048, and every
   change is written through immediately, so files survive `reboot` and
-  power cycles. Disk access goes through the BIOS's own int 13h LBA
+  power cycles. A 32-block LRU **disk cache** in the filesystem layer
+  serves repeated reads from RAM. Disk access goes through the BIOS's
+  own int 13h LBA
   services (EDD) on the drive the machine booted from — which reaches
   USB sticks and SATA disks in legacy/CSM boot — with an ATA PIO driver
   as a fallback for boot methods without BIOS disk services
@@ -38,7 +40,8 @@ output, string helpers) linked into every program in `/bin`.
   rename/opendir/readdir/stat/date/rmdir/fsstat/chmod/chown)
 - **Tiny C compiler** — `cc -o OUT SRC` compiles C source to a standalone
   ELF32 executable inside the OS (recursion, arrays, pointers, loops,
-  compound assignment, `sys_*` builtins)
+  compound assignment, structs, `unsigned`, `sys_*` builtins, and calls
+  into the embedded C library)
 - **C library** (`user/libc.c`) — linked into every `/bin` program:
   `malloc`/`free`/`calloc` over a 64 KiB per-program heap, `printf`/
   `sprintf` (`%d` `%u` `%x` `%c` `%s` `%%`), and the string/memory subset
@@ -52,13 +55,13 @@ output, string helpers) linked into every program in `/bin`.
   run as preemptable tasks; background commands (`cmd &`) run
   concurrently and are reaped by `wait`. A faulting program is killed
   without taking the shell down.
-- **Headless self-test** — `selftest.img` exercises the whole OS (**79
+- **Headless self-test** — `selftest.img` exercises the whole OS (**109
   tests**, including raw-disk persistence checks, hardware cursor
   regression, Tab completion, ring-3 ELF programs, streaming pipes,
-  permission enforcement, double-indirect large files, the C compiler
-  end-to-end, preemptive multitasking with background jobs, paging
-  isolation, fault containment, and C library runtime verification) and
-  prints PASS/FAIL over serial
+  text utilities, permission enforcement, double-indirect large files,
+  the C compiler end-to-end, preemptive multitasking with background
+  jobs, paging isolation, fault containment, and C library runtime
+  verification) and prints PASS/FAIL over serial
 - **Multiuser** — `/etc/passwd` with hashed passwords, `whoami`/`id`/
   `users`/`su` (password verified), owner/group/other rwx mode bits
   enforced on every path operation, `chmod`/`chown` tools, root bypass
@@ -148,7 +151,9 @@ authoritative:
 every boot mounts the ext2 region, and every create/write/delete is
 written through immediately (data, metadata and superblock, each write
 verified by reading it back), so changes survive reboots and power
-cycles.
+cycles. Reads pass through a 32-block fully associative LRU cache in
+the filesystem layer, so repeated access to the same inode, directory
+or file blocks is served from RAM without touching the disk.
 
 The filesystem region is standard ext2, so you can inspect it on a
 Linux host:
@@ -199,6 +204,14 @@ Standalone ELF32 programs (live in `/bin`, run by name or path):
 | `grep PAT FILE`  | print lines matching a pattern               |
 | `head [-n N] F`  | print the first lines of a file              |
 | `tail [-n N] F`  | print the last lines of a file               |
+| `sort [F...]`    | sort lines (stdin or files, concatenated)    |
+| `uniq [F...]`    | filter out repeated adjacent lines           |
+| `tr S1 [S2 [F...]]` | translate/delete characters (`\n \t \r \\`) |
+| `rev [F...]`     | reverse each line character by character     |
+| `seq ...`        | print a number sequence (`LAST`, `F L`, `F I L`) |
+| `cmp F1 F2`      | compare two files byte by byte               |
+| `tee FILE...`    | copy stdin to stdout and to each file        |
+| `find DIR`       | recursively list everything under a directory |
 | `date`           | print date/time from the RTC clock           |
 | `df`             | report filesystem space used                 |
 | `uname`          | print system name                            |
@@ -241,7 +254,8 @@ they are enforced on every operation against the current user:
 
 **Pipe chaining** (`|`) connects the output of one command to the input of
 the next. **Input redirection** (`< file`) feeds a file as stdin to commands
-that read from stdin (like `wc`, `grep`, `head`, `tail`).
+that read from stdin (`cat`, `sort`, `uniq`, `tr`, `rev`, `tee` — and any
+command run with no file arguments).
 
 **Command history**: use **↑** and **↓** arrow keys to browse previously
 entered commands. The last 32 commands are kept in memory.
@@ -288,7 +302,10 @@ blocks, 128-byte inodes, 256 inodes, 7168 data blocks (7 MiB). Block and
 inode bitmaps mean deleted space is reclaimed. Files use 12 direct
 blocks, a single-indirect block and a double-indirect block, so the
 practical per-file limit is the free space in the 7 MiB region; the
-shell limits names to 32 characters.
+shell limits names to 32 characters. A 32-block fully associative LRU
+cache (`kernel/fs.c`) sits in front of all block I/O: repeated reads of
+the same block are served from RAM, while every write still goes to the
+disk immediately and is verified by a raw read-back.
 
 The default tree (rebuilt by `format`, otherwise loaded from disk):
 
@@ -296,6 +313,7 @@ The default tree (rebuilt by `format`, otherwise loaded from disk):
 /            root
 /bin         ELF32 programs live here (searched by the shell):
              hello, probe, echo, cat, ls, wc, grep, head, tail,
+             sort, uniq, tr, rev, seq, cmp, tee, find,
              mkdir, rmdir, touch, rm, cp, mv, uname, date, df,
              chmod, chown, cc, libctest
 /etc         motd, passwd (user accounts, mode 0600)
@@ -327,8 +345,8 @@ kernel/ata.c       ATA/IDE PIO disk driver (LBA28 reads/writes + flush)
 kernel/rtc.c       CMOS RTC clock (BCD decode, UIP wait)
 kernel/fs.c        ext2 filesystem: superblock, bitmaps, inode table,
                    directory ops, write-through with read-back verify,
-                   owner/group/other mode-bit enforcement, single +
-                   double-indirect block mapping
+                   32-block LRU block cache, owner/group/other mode-bit
+                   enforcement, single + double-indirect block mapping
 kernel/auth.c      /etc/passwd parsing (hashed passwords), user
                    switching (whoami/id/su), FNV-1a password hashing
 kernel/proc.c      ring-3 entry, TSS, ELF32 loader, int 0x81 dispatcher
@@ -347,6 +365,7 @@ kernel/shell.c     parser, redirection, script execution, PATH search,
 kernel/tools.c     shell built-ins (cd/pwd/edit/format/identity/misc)
 user/              freestanding C sources of the /bin programs
                    (hello, probe, echo, cat, ls, wc, grep, head, tail,
+                   sort, uniq, tr, rev, seq, cmp, tee, find,
                    mkdir, rmdir, touch, rm, cp, mv, uname, date, df,
                    chmod, chown, cc)
                    cc.c is the tiny C compiler (~2100 lines): lexer,
@@ -373,20 +392,28 @@ user/linker.ld     links user programs at fixed base 0x100000
   time through a real-mode trampoline, and the ATA driver is PIO-only
   (no IRQs, no DMA).
 - The ext2 implementation is minimal: no journaling, no extended
-  attributes, and directory lookups scan linearly.
+  attributes, and directory lookups scan linearly. The disk cache is
+  read-oriented: writes are always written through to the disk (no
+  write-back deferral), which trades write latency for crash safety.
 - Pipes are in-kernel fixed-size FIFOs (no flow-control backpressure
   beyond the buffer filling up); the buffer size, not the disk, bounds
   how much a producer can write before the consumer reads.
 - The C compiler (`cc`) covers a useful subset of C: `int`/`char` types,
-  functions with parameters and recursion, arrays, pointers (including
-  `char *` string walks), arithmetic/relational/logical operators,
-  compound assignment, `if`/`while`/`for`/`do-while`/`break`/`continue`/
-  `return`, the ternary, `++`/`--`, string literals, and the `sys_*`
-  syscall builtins. No `struct`/`union`, no `unsigned`/`long`, no global
-  initializers beyond zero, and no function pointers. Compiled programs
-  link at a fixed base (0x100000) and use the same `int 0x81` ABI as
-  hand-written ELF programs. Programs compiled by `cc` do not link the
-  C library yet (they use the `sys_*` builtins directly).
+  `unsigned` (affects comparisons, `>>`, and zero-extension of char
+  loads; `/` and `%` remain signed), functions with parameters and
+  recursion, arrays, pointers (including `char *` string walks), structs
+  with value semantics and `.` member access, arithmetic/relational/
+  logical operators, compound assignment, `if`/`while`/`for`/`do-while`/
+  `break`/`continue`/`return`, the ternary, `++`/`--`, string literals,
+  the `sys_*` syscall builtins, and libc calls. No unions, no enums or
+  typedefs, no `long`/`short`/floats, no struct pointers (`->`), no
+  function pointers, and no global initializers beyond zero. Compiled
+  programs link at a fixed base (0x100000) and use the same `int 0x81`
+  ABI as hand-written ELF programs. **Programs compiled by `cc` now embed
+  the C library** (fixed-base blob at 0x160000) and can call `printf`,
+  `malloc`, `strlen`, `strcpy`, `strcmp`, `strstr`, and other libc
+  functions directly; calls with two or more arguments emit a runtime
+  stack-pair swap so the arguments land in cdecl order.
 - The C library is a subset: `printf`/`sprintf` support `%d` `%u` `%x`
   `%c` `%s` `%%` only — no field widths or precision; the heap is a
   fixed 64 KiB static array per program (no `brk`/`mmap`, forward-only
@@ -417,9 +444,10 @@ implemented and verified:
   everything; `chmod` (root or owner) and `chown` (root only) are
   exposed as syscalls 18/19 and `/bin` tools.
 - **Tools as standalone ELF programs**: `ls` (with `-l`), `cat`, `echo`,
-  `wc`, `grep`, `head`, `tail`, `mkdir`, `rmdir`, `touch`, `rm`, `cp`,
-  `mv`, `uname`, `date`, `df`, `chmod`, `chown` live in `user/`, are
-  compiled to static ELF32 executables, embedded into the kernel by
+  `wc`, `grep`, `head`, `tail`, `sort`, `uniq`, `tr`, `rev`, `seq`,
+  `cmp`, `tee`, `find`, `mkdir`, `rmdir`, `touch`, `rm`, `cp`, `mv`,
+  `uname`, `date`, `df`, `chmod`, `chown` live in `user/`, are compiled
+  to static ELF32 executables, embedded into the kernel by
   `kernel/userblobs.asm`, and seeded into `/bin` at format time (mode
   `0755`). Only shell-state commands (cd, pwd, edit, format, the
   identity commands, clear/reboot/exit) remain built-ins.
@@ -460,8 +488,10 @@ verified end-to-end.
 
 ### Verification
 
-The selftest passes **79/79**, covering ELF ring-3 execution, the syscall
-round-trip, streaming pipes, password-verified `su`, owner/group/other
+The selftest passes **109/109**, covering ELF ring-3 execution, the syscall
+round-trip, streaming pipes, the text utilities (`sort`, `uniq`, `tr`,
+`rev`, `seq`, `cmp`, `tee`, `find` — file arguments and pipe/stdin paths),
+password-verified `su`, owner/group/other
 permission enforcement (including exec-bit checks and read/write/
 traversal denials), double-indirect large files (a 300 KiB file written,
 read back past the old 268 KiB cap, and removed with space reclaimed),
@@ -470,7 +500,16 @@ write-through persistence, every /bin tool, and the tiny C compiler —
 compound assignment, `break`/`continue`, `do-while`, pointer walks) into
 an ELF32 executable, runs it in ring 3, and checks the exact output; a
 second test confirms `cc` rejects a syntax error without producing an
-output file. Multitasking coverage: timer ticks advance under load, two
+output file. Two further tests compile programs using structs with
+multi-argument libc calls (`sprintf`, `strcmp`, `strncmp`, `strcat`,
+`strlen`) and `unsigned` semantics (unsigned comparisons, logical `>>`,
+zero-extending char loads), running each and checking the exact output.
+Disk-cache coverage: a written file is read back through the cache
+(hit counters prove the read never touched the disk), a 40-block file
+churns the 32-slot cache and the earlier file still reloads correctly
+from disk afterwards (miss counters prove the eviction happened), and
+an overwrite is immediately visible through the cache.
+Multitasking coverage: timer ticks advance under load, two
 background spin programs run concurrently and are reaped by `wait`, the
 shell stays responsive throughout, and a NULL-deref program is killed
 with 'exception 14' while the shell survives and the next command runs.
@@ -544,7 +583,16 @@ the library's own runtime self-test.
 - **Verification** — `libctest` (seeded into `/bin`) exercises all of the
   above and prints `LIBC OK` / exits 0 when every check passes; the
   self-test runs it as a ring-3 task and checks the exit status and the
-  redirected output. Selftest: **79/79**.
+  redirected output. Selftest: **109/109**.
 
-`cc`-compiled programs do not link the library yet — deferred to a later
-milestone (they call the `sys_*` builtins directly).
+`cc`-compiled programs now embed the C library: cc emits a two-segment ELF
+with the user code at 0x100000 and a fixed-base libc blob at 0x160000
+(3247 file-backed bytes + 65553-byte .bss tail). Libc calls (`printf`,
+`malloc`, `strlen`, `strcpy`, `strcmp`, `strstr`, etc.) resolve to absolute
+addresses via the embedded function table; calls with two or more arguments
+emit a runtime stack-pair swap so cdecl arg1 ends up deepest. The /bin tools
+(`cat`, `echo`, `wc`, `ls`, `head`, `tail`, `grep`) now use libc functions
+instead of the ulib helpers where applicable. `cc` also grew structs (value
+semantics, `.` member access, unsigned struct fields) and `unsigned`
+semantics (unsigned condition codes for `<` `>` `<=` `>=`, logical `>>`,
+zero-extending char loads); `/` `%` and function returns remain signed.

@@ -1,5 +1,6 @@
 /* cat - concatenate and print files. */
 #include "qwnix.h"
+#include "libc.h"
 #include "ulib.h"
 
 int main(int argc, char **argv)

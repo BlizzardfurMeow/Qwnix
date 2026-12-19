@@ -319,3 +319,14 @@ char *strchr(const char *s, int c)
             return (char *)0;
     }
 }
+
+char *strstr(const char *haystack, const char *needle)
+{
+    int nl = strlen(needle);
+    if (!nl)
+        return (char *)haystack;
+    for (const char *p = haystack; *p; p++)
+        if (strncmp(p, needle, nl) == 0)
+            return (char *)p;
+    return (char *)0;
+}

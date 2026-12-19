@@ -1,5 +1,6 @@
 /* grep - print lines matching a substring. Exit 0 if found, 1 if not. */
 #include "qwnix.h"
+#include "libc.h"
 #include "ulib.h"
 
 int main(int argc, char **argv)
@@ -28,7 +29,7 @@ int main(int argc, char **argv)
             char c = buf[j];
             if (c == '\n') {
                 line[linelen] = 0;
-                if (ustr(line, pat)) {
+                if (strstr(line, pat)) {
                     sys_write(1, line, linelen);
                     sys_write(1, "\n", 1);
                     found = 1;
@@ -39,7 +40,7 @@ int main(int argc, char **argv)
                 if (linelen >= (int)sizeof(line) - 1) {
                     /* Overlong line: treat as one line, flush. */
                     line[linelen] = 0;
-                    if (ustr(line, pat)) {
+                    if (strstr(line, pat)) {
                         sys_write(1, line, linelen);
                         sys_write(1, "\n", 1);
                         found = 1;
@@ -53,7 +54,7 @@ int main(int argc, char **argv)
     /* Flush any unterminated final line. */
     if (linelen > 0) {
         line[linelen] = 0;
-        if (ustr(line, pat)) {
+        if (strstr(line, pat)) {
             sys_write(1, line, linelen);
             sys_write(1, "\n", 1);
             found = 1;

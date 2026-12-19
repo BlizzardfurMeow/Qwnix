@@ -89,4 +89,11 @@ int  fs_inodes_total(void);
  * raw-disk verification; -1 when unmapped. */
 int  fs_phys_block(int node, int lblock);
 
+/* Block-cache statistics (cumulative since boot). The FS layer keeps
+ * a 32-block LRU cache in front of every read/write; writes stay
+ * write-through, so the disk is always the source of truth. The
+ * selftest uses these counters to prove reads are cache-served. */
+int  fs_cache_hits(void);
+int  fs_cache_misses(void);
+
 #endif /* FS_H */
