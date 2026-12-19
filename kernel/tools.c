@@ -16,9 +16,49 @@
 #include "types.h"
 #include "auth.h"
 #include "sched.h"
+#include "proc.h"
 
 /* The full-screen editor, defined in editor.c */
 int cmd_edit(int argc, char **argv);
+
+/* One-line descriptions for the /bin programs, shown by help. Programs
+ * a user adds to /bin have no entry and print without a description.
+ * Keep alphabetical (help sorts the directory listing anyway). */
+static const struct { const char *name; const char *desc; } bin_desc[] = {
+    { "cat",      "print file contents" },
+    { "cc",       "compile C source to an ELF32 program" },
+    { "chown",    "change owner/group (root only)" },
+    { "chmod",    "change permission bits (root or owner)" },
+    { "cmp",      "compare two files byte by byte" },
+    { "cp",       "copy files" },
+    { "date",     "print date/time from the RTC clock" },
+    { "df",       "report filesystem space used" },
+    { "echo",     "print text" },
+    { "envtest",  "environment diagnostic (selftest)" },
+    { "exectest", "exec diagnostic (selftest)" },
+    { "find",     "recursively list a directory" },
+    { "forktest", "fork/wait diagnostic (selftest)" },
+    { "grep",     "print lines matching a pattern" },
+    { "head",     "print the first lines of a file" },
+    { "hello",    "print a greeting (ring-3 smoke test)" },
+    { "libctest", "C library runtime self-test" },
+    { "ls",       "list directory (-l for long format)" },
+    { "mkdir",    "create directories" },
+    { "mv",       "move / rename" },
+    { "probe",    "syscall diagnostic (selftest)" },
+    { "rev",      "reverse each line character by character" },
+    { "rm",       "remove files" },
+    { "rmdir",    "remove empty directories" },
+    { "seq",      "print a number sequence" },
+    { "sort",     "sort lines" },
+    { "tail",     "print the last lines of a file" },
+    { "tee",      "copy stdin to stdout and to each file" },
+    { "touch",    "create empty files" },
+    { "tr",       "translate/delete characters" },
+    { "uname",    "print system name" },
+    { "uniq",     "filter out repeated adjacent lines" },
+    { "wc",       "count lines, words, characters" },
+};
 
 /* ---------- help ---------- */
 
@@ -39,13 +79,39 @@ int cmd_help(int argc, char **argv)
         kprintf("  %s  %s\n", padded, builtin_cmds[i].help);
     }
 
-    /* List the standalone programs living in /bin. */
+    /* List the standalone programs living in /bin, alphabetically,
+     * each with its one-line description. fs_name returns a static
+     * buffer, so names are copied out before sorting. */
     int bin = fs_resolve("/bin", FS_ROOT_INO);
     if (bin > 0 && fs_type(bin) == FS_TYPE_DIR) {
         kprintf("\nPrograms in /bin (run by name or /bin/NAME):\n");
+        static char names[64][40];
         int count = fs_count_children(bin);
-        for (int i = 0; i < count; i++)
-            kprintf("  %s\n", fs_name(fs_child(bin, i)));
+        if (count > 64)
+            count = 64;
+        for (int i = 0; i < count; i++) {
+            strncpy(names[i], fs_name(fs_child(bin, i)), 38);
+            names[i][38] = 0;
+        }
+        for (int i = 1; i < count; i++) {      /* insertion sort */
+            char tmp[40];
+            strcpy(tmp, names[i]);
+            int j = i - 1;
+            while (j >= 0 && strcmp(names[j], tmp) > 0) {
+                strcpy(names[j + 1], names[j]);
+                j--;
+            }
+            strcpy(names[j + 1], tmp);
+        }
+        for (int i = 0; i < count; i++) {
+            const char *desc = "";
+            for (unsigned d = 0; d < sizeof(bin_desc) / sizeof(bin_desc[0]); d++)
+                if (strcmp(bin_desc[d].name, names[i]) == 0) {
+                    desc = bin_desc[d].desc;
+                    break;
+                }
+            kprintf("  %-10s  %s\n", names[i], desc);
+        }
     }
 
     /* Usage notes for tools that need more than a one-line description. */
@@ -65,6 +131,10 @@ int cmd_help(int argc, char **argv)
             "  file's owner or root.\n"
             "chown UID:GID FILE...\n"
             "  changes a file's owner and group. Root only.\n");
+
+    kprintf("\nset NAME=VALUE / unset NAME / env\n"
+            "  environment variables, shared by every task (like cwd).\n"
+            "  Programs read them with sys_getenv(name, buf, len).\n");
 
     kprintf("\nPrograms stored in the filesystem can be run by path,\n"
             "e.g. /scripts/hello.sh  (or by bare name via /bin, /scripts).\n"
@@ -296,6 +366,74 @@ int cmd_wait(int argc, char **argv)
     return 0;
 }
 
+/* ---------- environment variables ---------- */
+
+int cmd_env(int argc, char **argv)
+{
+    (void)argc;
+    (void)argv;
+    char buf[512];
+    int n = env_list(buf, (int)sizeof(buf));
+    if (n > 0)
+        console_write(buf, n);
+    return 0;
+}
+
+int cmd_set(int argc, char **argv)
+{
+    if (argc < 2)
+        return cmd_env(argc, argv);      /* bare `set` lists */
+
+    char *name = argv[1];
+    char *eq = strchr(name, '=');
+    if (!eq) {
+        kprintf("set: expected NAME=VALUE\n");
+        return 1;
+    }
+    *eq = 0;                             /* split in place */
+
+    /* Value: the part after '=' plus any extra args, joined with
+     * spaces (quoting still works: set FOO="a b" is one arg). */
+    char val[ENV_VAL_MAX];
+    int vn = 0;
+    int sl = strlen(eq + 1);
+    for (int j = 0; j < sl && vn < ENV_VAL_MAX - 1; j++)
+        val[vn++] = eq[1 + j];
+    for (int i = 2; i < argc; i++) {
+        if (vn > 0 && vn < ENV_VAL_MAX - 1)
+            val[vn++] = ' ';
+        int l = strlen(argv[i]);
+        for (int j = 0; j < l && vn < ENV_VAL_MAX - 1; j++)
+            val[vn++] = argv[i][j];
+    }
+    val[vn] = 0;
+
+    int rc = env_set(name, val);
+    if (rc == -ENFILE) {
+        kprintf("set: table full (max %d variables)\n", ENV_MAX);
+        return 1;
+    }
+    if (rc == -EINVAL) {
+        kprintf("set: bad name or value\n");
+        return 1;
+    }
+    return 0;
+}
+
+int cmd_unset(int argc, char **argv)
+{
+    if (argc < 2) {
+        kprintf("usage: unset NAME\n");
+        return 1;
+    }
+    int rc = env_unset(argv[1]);
+    if (rc == -ENOENT) {
+        kprintf("unset: %s: not set\n", argv[1]);
+        return 1;
+    }
+    return 0;
+}
+
 /* ---------- command table ---------- */
 
 const cmd_t builtin_cmds[] = {
@@ -310,6 +448,9 @@ const cmd_t builtin_cmds[] = {
     { "su",     cmd_su,     "switch user (asks for the password)" },
     { "jobs",   cmd_jobs,   "list running tasks" },
     { "wait",   cmd_wait,   "block until all tasks finish" },
+    { "set",    cmd_set,    "set an environment variable (bare set lists)" },
+    { "unset",  cmd_unset,  "remove an environment variable" },
+    { "env",    cmd_env,    "list environment variables" },
     { "clear",  cmd_clear,  "clear the screen" },
     { "reboot", cmd_reboot, "reboot the machine" },
     { "exit",   cmd_exit,   "halt the system" },

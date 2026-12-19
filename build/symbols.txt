@@ -4,60 +4,60 @@ build\kernel.elf:     file format elf32-i386
 SYMBOL TABLE:
 00000000 l    df *ABS*	00000000 ata.c
 00000000 l    df *ABS*	00000000 auth.c
-0003b000 l     O .bss	00000004 cur_uid
-0003b004 l     O .bss	00000004 cur_gid
-0003a000 l     O .data	00000010 cur_name
-0001d006 l     O .rodata	00000011 auth_hash.hex
-0003b008 l     O .bss	00000360 users
-0003b368 l     O .bss	00000200 auth_init.buf
+0003e000 l     O .bss	00000004 cur_uid
+0003e004 l     O .bss	00000004 cur_gid
+0003d000 l     O .data	00000010 cur_name
+0001e006 l     O .rodata	00000011 auth_hash.hex
+0003e008 l     O .bss	00000360 users
+0003e368 l     O .bss	00000200 auth_init.buf
 00010910 l     F .text	00000142 auth_add
 00000000 l    df *ABS*	00000000 console.c
-0003c988 l     O .bss	00000004 serial_present
-0003b570 l     O .bss	00000004 out_pipe
-0003b574 l     O .bss	00000004 in_pipe
-0003b568 l     O .bss	00000004 cur_y
-0003b56c l     O .bss	00000004 cur_x
-0003a010 l     O .data	00000004 redirect_node
+0003f988 l     O .bss	00000004 serial_present
+0003e570 l     O .bss	00000004 out_pipe
+0003e574 l     O .bss	00000004 in_pipe
+0003e568 l     O .bss	00000004 cur_y
+0003e56c l     O .bss	00000004 cur_x
+0003d010 l     O .data	00000004 redirect_node
 00011390 l     F .text	00000086 console_getchar_raw
-0003b578 l     O .bss	00000001 input_eof
-0003a014 l     O .data	00000004 input_node
-0003b57c l     O .bss	00000004 input_pos
-0003b580 l     O .bss	00000004 input_len
-0003b584 l     O .bss	00001000 input_buf
-0003c584 l     O .bss	00000004 printf_pos
-0003c588 l     O .bss	00000400 printf_buf
+0003e578 l     O .bss	00000001 input_eof
+0003d014 l     O .data	00000004 input_node
+0003e57c l     O .bss	00000004 input_pos
+0003e580 l     O .bss	00000004 input_len
+0003e584 l     O .bss	00001000 input_buf
+0003f584 l     O .bss	00000004 printf_pos
+0003f588 l     O .bss	00000400 printf_buf
 00000000 l    df *ABS*	00000000 disk.c
-0003c98c l     O .bss	00000001 backend
+0003f98c l     O .bss	00000001 backend
 00000000 l    df *ABS*	00000000 editor.c
-0003c990 l     O .bss	000000a0 ed_path
-0003a018 l     O .data	00000004 ed_node
-00040850 l     O .bss	00002000 ed_loadbuf
-0003ca94 l     O .bss	00000004 ed_n
-0003ca98 l     O .bss	00003db8 ed_lines
-0003ca30 l     O .bss	00000004 ed_hscr
-0003ca34 l     O .bss	00000004 ed_top
-0003ca38 l     O .bss	00000004 ed_cx
-0003ca3c l     O .bss	00000004 ed_cy
-0003ca40 l     O .bss	00000001 ed_mod
-0003ca41 l     O .bss	00000051 ed_help
-00042850 l     O .bss	00000051 ed_stat
-000428a1 l     O .bss	00002000 ed_savebuf
+0003f990 l     O .bss	000000a0 ed_path
+0003d018 l     O .data	00000004 ed_node
+00043850 l     O .bss	00002000 ed_loadbuf
+0003fa94 l     O .bss	00000004 ed_n
+0003fa98 l     O .bss	00003db8 ed_lines
+0003fa30 l     O .bss	00000004 ed_hscr
+0003fa34 l     O .bss	00000004 ed_top
+0003fa38 l     O .bss	00000004 ed_cx
+0003fa3c l     O .bss	00000004 ed_cy
+0003fa40 l     O .bss	00000001 ed_mod
+0003fa41 l     O .bss	00000051 ed_help
+00045850 l     O .bss	00000051 ed_stat
+000458a1 l     O .bss	00002000 ed_savebuf
 00000000 l    df *ABS*	00000000 fs.c
-00044c00 l     O .bss	00000004 cache_hits
-00044c04 l     O .bss	00000004 cache_misses
-00044c08 l     O .bss	00000001 fs_ready
-00047000 l     O .bss	00000400 scratch
+00047c00 l     O .bss	00000004 cache_hits
+00047c04 l     O .bss	00000004 cache_misses
+00047c08 l     O .bss	00000001 fs_ready
+0004a000 l     O .bss	00000400 scratch
 00017540 l     F .text	000000cc ext2_rd
 00013610 l     F .text	00000058 ext2_rd_inode
 00013690 l     F .text	000000b4 node_perm
-00046838 l     O .bss	00000020 inode_bmap
+00049838 l     O .bss	00000020 inode_bmap
 00017880 l     F .text	00000041 find_cb
 00014040 l     F .text	00000185 ext2_dir_walk
 000178d0 l     F .text	0000001b parent_cb
-00045000 l     O .bss	00000400 blkbuf
+00048000 l     O .bss	00000400 blkbuf
 00013ba0 l     F .text	0000005b ext2_dir_find
 000141d0 l     F .text	00000043 name_cb
-00044c09 l     O .bss	00000020 fs_name.nm
+00047c09 l     O .bss	00000020 fs_name.nm
 00015040 l     F .text	000005c5 ext2_map
 000178f0 l     F .text	0000002f count_cb
 00017920 l     F .text	00000046 child_cb
@@ -67,139 +67,144 @@ SYMBOL TABLE:
 00015610 l     F .text	00000229 ext2_wr
 000148f0 l     F .text	000002f7 ext2_dir_add
 00014bf0 l     F .text	0000016f ext2_flush
-00046430 l     O .bss	00000088 sb
-00045400 l     O .bss	00000020 gd
-00046858 l     O .bss	00000001 imap_dirty
-00045420 l     O .bss	00000001 gd_dirty
-00046860 l     O .bss	00000001 sb_dirty
+00049430 l     O .bss	00000088 sb
+00048400 l     O .bss	00000020 gd
+00049858 l     O .bss	00000001 imap_dirty
+00048420 l     O .bss	00000001 gd_dirty
+00049860 l     O .bss	00000001 sb_dirty
 00014820 l     F .text	00000065 ext2_wr_inode
-0004685c l     O .bss	00000001 bmap_dirty
-000464b8 l     O .bss	00000380 block_bmap
+0004985c l     O .bss	00000001 bmap_dirty
+000494b8 l     O .bss	00000380 block_bmap
 00015840 l     F .text	0000005f ext2_free_block
-00047400 l     O .bss	00000400 indir_buf
+0004a400 l     O .bss	00000400 indir_buf
 00017970 l     F .text	000000c4 ext2_alloc_block
-00047800 l     O .bss	00000400 indir2_buf
-00048000 l     O .bss	00000020 cvalid
-00048020 l     O .bss	00000080 clbn
-00047c00 l     O .bss	00000400 ext2_wr.vbuf
-00050400 l     O .bss	00000004 cseq
-00050404 l     O .bss	00000080 cage
+0004a800 l     O .bss	00000400 indir2_buf
+0004b000 l     O .bss	00000020 cvalid
+0004b020 l     O .bss	00000080 clbn
+0004ac00 l     O .bss	00000400 ext2_wr.vbuf
+00053400 l     O .bss	00000004 cseq
+00053404 l     O .bss	00000080 cage
 00017a40 l     F .text	000002e9 cache_victim
-00048400 l     O .bss	00008000 cdata
-00045424 l     O .bss	00000001 in_write
+0004b400 l     O .bss	00008000 cdata
+00048424 l     O .bss	00000001 in_write
 00016700 l     F .text	000004a9 ext2_free_data
 00015bb0 l     F .text	0000019c ext2_read_at
-00045430 l     O .bss	00001000 fs_copy.cbuf
+00048430 l     O .bss	00001000 fs_copy.cbuf
 000161a0 l     F .text	000001e7 ext2_dir_del
 00016390 l     F .text	000000db ext2_dir_set_dotdot
 00017d30 l     F .text	00000038 empty_cb
-00046c00 l     O .bss	00000400 fs_format.verify
-0001d4fe l     O .rodata	0000003b fs_format.motd
-0001d539 l     O .rodata	00000045 fs_format.readme
-0001d57e l     O .rodata	0000006b fs_format.hello
+00049c00 l     O .bss	00000400 fs_format.verify
+0001e4fe l     O .rodata	0000003b fs_format.motd
+0001e539 l     O .rodata	00000045 fs_format.readme
+0001e57e l     O .rodata	0000006b fs_format.hello
 00000000 l    df *ABS*	00000000 kernel.c
 00000000 l    df *ABS*	00000000 keyboard.c
-00050484 l     O .bss	00000004 caps_on
-00050488 l     O .bss	00000001 shift_down
-0001d738 l     O .rodata	00000080 kbd_shift
-0001d7b8 l     O .rodata	00000080 kbd_plain
-0005048c l     O .bss	00000001 ctrl_down
+00053484 l     O .bss	00000004 caps_on
+00053488 l     O .bss	00000001 shift_down
+0001e738 l     O .rodata	00000080 kbd_shift
+0001e7b8 l     O .rodata	00000080 kbd_plain
+0005348c l     O .bss	00000001 ctrl_down
 00000000 l    df *ABS*	00000000 mm.c
-00051000 l     O .bss	00001000 ident_table
-00052000 l     O .bss	00001000 pool_table
-00053000 l     O .bss	00001000 kernel_dir
-00054000 l     O .bss	00004000 task_dir
-00058000 l     O .bss	00004000 task_table
-0005c000 l     O .bss	00004000 task_table2
+00054000 l     O .bss	00001000 ident_table
+00055000 l     O .bss	00001000 pool_table
+00056000 l     O .bss	00001000 kernel_dir
+00057000 l     O .bss	00004000 task_dir
+0005b000 l     O .bss	00004000 task_table
+0005f000 l     O .bss	00004000 task_table2
 00000000 l    df *ABS*	00000000 pipe.c
-00060000 l     O .bss	00000010 pipe_used
-00060010 l     O .bss	00010020 pipes
+00063000 l     O .bss	00000010 pipe_used
+00063010 l     O .bss	00010020 pipes
 00000000 l    df *ABS*	00000000 proc.c
-00070030 l     O .bss	0000006a tss_data
-0007009a l     O .bss	00000040 gdt
-000700e0 l     O .bss	00000080 fds
-0003a01c l     O .data	00000004 cur_cwd_node
-0001d8c4 l     O .rodata	00000030 sys_date.months
-00070168 l     O .bss	0000000c int_to_str.b
+00073030 l     O .bss	0000006a tss_data
+0007309a l     O .bss	00000040 gdt
+000730e0 l     O .bss	00000080 fds
+0003d01c l     O .data	00000004 cur_cwd_node
+00073760 l     O .bss	00000004 env_n
+00073160 l     O .bss	00000600 env_vals
+00073764 l     O .bss	00000200 env_names
+0001e8c8 l     O .rodata	00000030 sys_date.months
+0007396c l     O .bss	0000000c int_to_str.b
 00000000 l    df *ABS*	00000000 rtc.c
 00000000 l    df *ABS*	00000000 sched.c
-00070180 l     O .bss	00000004 tick_count
-00070184 l     O .bss	00000154 tasks
-00019b40 l     F .text	00000171 sched_pick_next
-0003a020 l     O .data	00000004 current
-00019cc0 l     F .text	000000e9 sched_start
-000802e8 l     O .bss	00000004 sched_rr
-00019f30 l     F .text	000000d3 build_user_stack
-0003a024 l     O .data	00000004 next_pid
-000702e0 l     O .bss	00010000 kstacks
-000802e0 l     O .bss	00000004 last_exit_code
-0001a8c0 l     F .text	00000143 task_retire
+00073980 l     O .bss	00000004 tick_count
+00073984 l     O .bss	00000154 tasks
+00019f10 l     F .text	00000171 sched_pick_next
+0003d020 l     O .data	00000004 current
+0001a090 l     F .text	000000e9 sched_start
+00083ae8 l     O .bss	00000004 sched_rr
+0001a300 l     F .text	000000d3 build_user_stack
+0003d024 l     O .data	00000004 next_pid
+00073ae0 l     O .bss	00010000 kstacks
+00083ae0 l     O .bss	00000004 last_exit_code
+0001ac90 l     F .text	00000143 task_retire
 00000000 l    df *ABS*	00000000 shell.c
-0003a028 l     O .data	00000004 cwd
-000802ec l     O .bss	000000a0 pwd_buf
-0001bc30 l     F .text	00000043 build_path_rec
-0001aee0 l     F .text	00000379 parse_line
-0001b260 l     F .text	00000381 exec_segment
-00082390 l     O .bss	00000400 parse_store
-0001bc80 l     F .text	00000112 run_script
-0001b610 l     F .text	0000043b complete_hook
-00083794 l     O .bss	00000800 complete_hook.cands
-0008038c l     O .bss	00000004 history_count
-00080390 l     O .bss	00002000 history
-0003a02c l     O .data	00000004 hist_idx
-0001bb60 l     F .text	000000cd line_hook
-00083f94 l     O .bss	00000100 saved_line
-00082790 l     O .bss	00000004 script_depth
-00082794 l     O .bss	00001000 script_buf
+0003d028 l     O .data	00000004 cwd
+00083aec l     O .bss	000000a0 pwd_buf
+0001c000 l     F .text	00000043 build_path_rec
+0001b2b0 l     F .text	00000379 parse_line
+0001b630 l     F .text	00000381 exec_segment
+00085b90 l     O .bss	00000400 parse_store
+0001c050 l     F .text	00000112 run_script
+0001b9e0 l     F .text	0000043b complete_hook
+00086f94 l     O .bss	00000800 complete_hook.cands
+00083b8c l     O .bss	00000004 history_count
+00083b90 l     O .bss	00002000 history
+0003d02c l     O .data	00000004 hist_idx
+0001bf30 l     F .text	000000cd line_hook
+00087794 l     O .bss	00000100 saved_line
+00085f90 l     O .bss	00000004 script_depth
+00085f94 l     O .bss	00001000 script_buf
 00000000 l    df *ABS*	00000000 string.c
 00000000 l    df *ABS*	00000000 tools.c
+00087894 l     O .bss	00000a00 cmd_help.names
+0001ec4c l     O .rodata	00000108 bin_desc
 00000000 l    df *ABS*	00000000 userspace.c
-0003a030 l     O .data	00000180 blobs
+0003d030 l     O .data	0000018c blobs
 00000000 l    df *ABS*	00000000 kernel\entry.asm
-000840a4 l       .bss	00000000 stack_bottom
-000880a4 l       .bss	00000000 stack_top
+000882a4 l       .bss	00000000 stack_bottom
+0008c2a4 l       .bss	00000000 stack_top
 00010024 l       .text	00000000 kernel_start.hang
 00000000 l    df *ABS*	00000000 kernel\disk_bios.asm
 00006000 l       *ABS*	00000000 STUB_BASE
-0001c9e5 l       .text	00000000 stub32_back
-0001ca1c l       .text	00000000 stub16_start.rm_entry
-0001ca51 l       .text	00000000 stub16_start.use15
-0001ca53 l       .text	00000000 stub16_start.done
-0001ca67 l       .text	00000000 stub16_start.back
+0001d165 l       .text	00000000 stub32_back
+0001d19c l       .text	00000000 stub16_start.rm_entry
+0001d1d1 l       .text	00000000 stub16_start.use15
+0001d1d3 l       .text	00000000 stub16_start.done
+0001d1e7 l       .text	00000000 stub16_start.back
 00000000 l    df *ABS*	00000000 kernel\proc_asm.asm
-0001caaf l       .text	00000000 idt_stub_0x80.exit_path
-0001cae5 l       .text	00000000 exc_stub_0
-0001cafb l       .text	00000000 exc_stub_1
-0001cb11 l       .text	00000000 exc_stub_2
-0001cb27 l       .text	00000000 exc_stub_3
-0001cb3d l       .text	00000000 exc_stub_4
-0001cb53 l       .text	00000000 exc_stub_5
-0001cb69 l       .text	00000000 exc_stub_6
-0001cb7f l       .text	00000000 exc_stub_7
-0001cb95 l       .text	00000000 exc_stub_8
-0001cbab l       .text	00000000 exc_stub_9
-0001cbc1 l       .text	00000000 exc_stub_10
-0001cbd7 l       .text	00000000 exc_stub_11
-0001cbed l       .text	00000000 exc_stub_12
-0001cc03 l       .text	00000000 exc_stub_13
-0001cc19 l       .text	00000000 exc_stub_14
-0001cc2f l       .text	00000000 exc_stub_15
-0001cc45 l       .text	00000000 exc_stub_16
-0001cc5b l       .text	00000000 exc_stub_17
-0001cc71 l       .text	00000000 exc_stub_18
-0001cc87 l       .text	00000000 exc_stub_19
-0001cc9d l       .text	00000000 exc_stub_20
-0001ccb3 l       .text	00000000 exc_stub_21
-0001ccc9 l       .text	00000000 exc_stub_22
-0001ccdf l       .text	00000000 exc_stub_23
-0001ccf5 l       .text	00000000 exc_stub_24
-0001cd0b l       .text	00000000 exc_stub_25
-0001cd21 l       .text	00000000 exc_stub_26
-0001cd37 l       .text	00000000 exc_stub_27
-0001cd4d l       .text	00000000 exc_stub_28
-0001cd63 l       .text	00000000 exc_stub_29
-0001cd79 l       .text	00000000 exc_stub_30
-0001cd8f l       .text	00000000 exc_stub_31
+0001d22f l       .text	00000000 idt_stub_0x80.exit_path
+0001d265 l       .text	00000000 exc_stub_0
+0001d27b l       .text	00000000 exc_stub_1
+0001d291 l       .text	00000000 exc_stub_2
+0001d2a7 l       .text	00000000 exc_stub_3
+0001d2bd l       .text	00000000 exc_stub_4
+0001d2d3 l       .text	00000000 exc_stub_5
+0001d2e9 l       .text	00000000 exc_stub_6
+0001d2ff l       .text	00000000 exc_stub_7
+0001d315 l       .text	00000000 exc_stub_8
+0001d32b l       .text	00000000 exc_stub_9
+0001d341 l       .text	00000000 exc_stub_10
+0001d357 l       .text	00000000 exc_stub_11
+0001d36d l       .text	00000000 exc_stub_12
+0001d383 l       .text	00000000 exc_stub_13
+0001d399 l       .text	00000000 exc_stub_14
+0001d3af l       .text	00000000 exc_stub_15
+0001d3c5 l       .text	00000000 exc_stub_16
+0001d3db l       .text	00000000 exc_stub_17
+0001d3f1 l       .text	00000000 exc_stub_18
+0001d407 l       .text	00000000 exc_stub_19
+0001d41d l       .text	00000000 exc_stub_20
+0001d433 l       .text	00000000 exc_stub_21
+0001d449 l       .text	00000000 exc_stub_22
+0001d45f l       .text	00000000 exc_stub_23
+0001d475 l       .text	00000000 exc_stub_24
+0001d48b l       .text	00000000 exc_stub_25
+0001d4a1 l       .text	00000000 exc_stub_26
+0001d4b7 l       .text	00000000 exc_stub_27
+0001d4cd l       .text	00000000 exc_stub_28
+0001d4e3 l       .text	00000000 exc_stub_29
+0001d4f9 l       .text	00000000 exc_stub_30
+0001d50f l       .text	00000000 exc_stub_31
 00000000 l    df *ABS*	00000000 kernel\userblobs.asm
 00010030 g     F .text	000000ff ata_read
 00010130 g     F .text	00000149 ata_write
@@ -210,13 +215,13 @@ SYMBOL TABLE:
 00010350 g     F .text	000000c8 auth_hash
 00010420 g     F .text	00000119 auth_verify
 00010540 g     F .text	00000129 auth_lookup_name
-0001be70 g     F .text	00000028 strcmp
+0001c240 g     F .text	00000028 strcmp
 00010670 g     F .text	00000291 auth_init
-0001c220 g     F .text	00000063 memset
+0001c5f0 g     F .text	00000063 memset
 00013800 g     F .text	000001b9 fs_resolve
 00015b90 g     F .text	00000017 fs_read_file
-0001bf20 g     F .text	00000038 strchr
-0001bde0 g     F .text	0000008a strncpy
+0001c2f0 g     F .text	00000038 strchr
+0001c1b0 g     F .text	0000008a strncpy
 00010a60 g     F .text	00000053 auth_user_count
 00010ac0 g     F .text	000000c2 auth_lookup_uid
 00010b90 g     F .text	000000e3 auth_user_at
@@ -233,7 +238,7 @@ SYMBOL TABLE:
 00015b70 g     F .text	00000017 fs_append
 00018240 g     F .text	0000010b pipe_write
 00011350 g     F .text	0000001a console_puts
-0001bda0 g     F .text	0000001b strlen
+0001c170 g     F .text	0000001b strlen
 00011370 g     F .text	00000010 console_putc
 00011380 g     F .text	00000002 console_getchar_raw_pub
 00018350 g     F .text	000000f3 pipe_read
@@ -250,32 +255,32 @@ SYMBOL TABLE:
 000117d0 g     F .text	0000006a console_vga_write
 00011840 g     F .text	00000e39 kprintf
 00012680 g     F .text	00000067 disk_init
-0001ca0f g       .text	00000000 stub16_start
-0001ca77 g       .text	00000000 stub16_end
-0001c030 g     F .text	00000094 memcpy
+0001d18f g       .text	00000000 stub16_start
+0001d1f7 g       .text	00000000 stub16_end
+0001c400 g     F .text	00000094 memcpy
 000126f0 g     F .text	00000014 disk_read
 00012710 g     F .text	00000014 disk_write
 00012730 g     F .text	0000000a disk_backend
 00012740 g     F .text	00000014 disk_name
 00012760 g     F .text	00000e0c cmd_edit
-0001abf0 g     F .text	00000006 shell_get_cwd
+0001afc0 g     F .text	00000006 shell_get_cwd
 00013750 g     F .text	000000a9 fs_type
 00013ed0 g     F .text	000000ce fs_size
-0001bdc0 g     F .text	0000001e strcpy
+0001c190 g     F .text	0000001e strcpy
 00017f70 g     F .text	0000000d kbd_getchar
-0001c0d0 g     F .text	00000144 memmove
+0001c4a0 g     F .text	00000144 memmove
 00013c00 g     F .text	000001c1 fs_resolve_parent
 00013570 g     F .text	00000006 fs_cache_hits
 00013580 g     F .text	00000006 fs_cache_misses
 00013590 g     F .text	00000075 fs_mode
 00013670 g     F .text	00000017 fs_access
 000139c0 g     F .text	000001db fs_parent
-0001c290 g     F .text	0000003b memcmp
+0001c660 g     F .text	0000003b memcmp
 00013dd0 g     F .text	000000f7 fs_find_child
 00013fa0 g     F .text	00000092 fs_name
 00014220 g     F .text	000000ae fs_count_children
 000142d0 g     F .text	000000ed fs_child
-00019830 g     F .text	000001b8 rtc_read
+00019c00 g     F .text	000001b8 rtc_read
 00014d60 g     F .text	000002da fs_mkdir
 00015d50 g     F .text	00000019 fs_read_at
 00015d70 g     F .text	0000013e fs_copy
@@ -291,18 +296,18 @@ SYMBOL TABLE:
 00016ed0 g     F .text	00000006 fs_inodes_total
 00016ee0 g     F .text	0000003c fs_phys_block
 00016f20 g     F .text	00000620 fs_format
-0001c950 g     F .text	00000059 user_seed_bin
+0001d0d0 g     F .text	00000059 user_seed_bin
 00017610 g     F .text	0000026e fs_init
 00017d70 g     F .text	00000001 selftest
 00017d80 g     F .text	00000089 kmain
 00017e10 g     F .text	00000019 kbd_init
-000840a0 g       .bss	00000000 kernel_stack_top
+000882a0 g       .bss	00000000 kernel_stack_top
 00018490 g     F .text	000000f9 proc_gdt_init
 00018590 g     F .text	000000b5 proc_idt_init
 00018650 g     F .text	00000141 proc_fd_init
 00017f80 g     F .text	000000b4 mm_init
-0001aae0 g     F .text	0000010e sched_init
-0001ba50 g     F .text	00000109 shell_run
+0001aeb0 g     F .text	0000010e sched_init
+0001be20 g     F .text	00000109 shell_run
 00017e30 g     F .text	00000006 kbd_capslock
 00018040 g     F .text	00000006 mm_kernel_cr3
 00018050 g     F .text	00000148 mm_task_setup
@@ -310,128 +315,138 @@ SYMBOL TABLE:
 00018210 g     F .text	00000030 pipe_reset
 00018450 g     F .text	00000029 pipe_at_eof
 00018480 g     F .text	0000000a proc_set_kernel_stack
-0001ca80 g       .text	00000000 idt_stub_0x80
-0003a1b0 g       .data	00000000 qwnix_idt
-0003a9b0 g       .data	00000000 exc_stub_table
-0001cab7 g       .text	00000000 idt_stub_irq0
+0001d200 g       .text	00000000 idt_stub_0x80
+0003d1bc g       .data	00000000 qwnix_idt
+0003d9bc g       .data	00000000 exc_stub_table
+0001d237 g       .text	00000000 idt_stub_irq0
 000187a0 g     F .text	0000000a proc_set_cwd
 000187b0 g     F .text	00000006 proc_get_cwd
-000187c0 g     F .text	00000eeb syscall_dispatch
-000700dc g     O .bss	00000004 in_syscall
-00070164 g     O .bss	00000004 proc_exit_code
-00070160 g     O .bss	00000004 proc_exited
-0001a010 g     F .text	0000020d sched_fork
-0001a220 g     F .text	00000133 sched_wait_user
-0001a360 g     F .text	00000278 sched_exec_user
-000196b0 g     F .text	00000028 proc_is_elf
-000196e0 g     F .text	0000014c proc_load_elf
-000199f0 g     F .text	00000006 sched_ticks
-00019a00 g     F .text	00000018 sched_task_at
-00019a20 g     F .text	0000011d sched_tick
-0001cad8 g       .text	00000000 sched_resume
-000802e4 g     O .bss	00000004 next_esp
-00019db0 g     F .text	00000173 task_spawn
-0001bf60 g     F .text	00000044 strrchr
-0001a5e0 g     F .text	000000c7 sched_wait
-0001a6b0 g     F .text	000000d1 sched_wait_all
-0001a790 g     F .text	00000069 sched_any_active
-0001a800 g     F .text	00000091 sched_reap
-0001a8a0 g     F .text	00000006 sched_last_exit
-0001a8b0 g     F .text	00000009 sched_task_exit
-0001aa10 g     F .text	000000c3 exc_handler
-0001ac00 g     F .text	0000000a shell_set_cwd
-0001ac10 g     F .text	00000047 shell_print_pwd
-0001ac60 g     F .text	0000027b shell_exec
-0001dc44 g     O .rodata	00000004 builtin_cmds_count
-0001dc48 g     O .rodata	000000a8 builtin_cmds
-0001bef0 g     F .text	00000030 strcat
-0001b5f0 g     F .text	00000016 shell_complete_line
-0001bea0 g     F .text	00000041 strncmp
-0001bfb0 g     F .text	00000072 strstr
-0001c2d0 g     F .text	00000156 cmd_help
-0001c430 g     F .text	0000007a cmd_cd
-0001c4b0 g     F .text	00000008 cmd_pwd
-0001c4c0 g     F .text	00000072 cmd_format
-0001c540 g     F .text	00000016 cmd_whoami
-0001c560 g     F .text	0000002a cmd_id
-0001c590 g     F .text	00000044 cmd_users
-0001c5e0 g     F .text	0000013c cmd_su
-0001c720 g     F .text	00000008 cmd_clear
-0001c730 g     F .text	00000024 cmd_reboot
-0001c760 g     F .text	00000014 cmd_exit
-0001c780 g     F .text	00000164 cmd_jobs
-0001c8f0 g     F .text	00000008 cmd_wait
-0001c900 g     F .text	00000006 user_blob_count
-0001c910 g     F .text	00000017 user_blob_get
-0001c930 g     F .text	0000001d user_blob_size
-0001e640 g       .rodata	00000000 blob_hello_start
-0001e96c g       .rodata	00000000 blob_hello_end
-0001e96c g       .rodata	00000000 blob_probe_start
-0001ef14 g       .rodata	00000000 blob_probe_end
-0001ef14 g       .rodata	00000000 blob_echo_start
-0001f2e8 g       .rodata	00000000 blob_echo_end
-0001f2e8 g       .rodata	00000000 blob_cat_start
-0001f9c0 g       .rodata	00000000 blob_cat_end
-0001f9c0 g       .rodata	00000000 blob_ls_start
-000206fc g       .rodata	00000000 blob_ls_end
-000206fc g       .rodata	00000000 blob_wc_start
-000211f0 g       .rodata	00000000 blob_wc_end
-000211f0 g       .rodata	00000000 blob_grep_start
-00021a2c g       .rodata	00000000 blob_grep_end
-00021a2c g       .rodata	00000000 blob_head_start
-00022230 g       .rodata	00000000 blob_head_end
-00022230 g       .rodata	00000000 blob_tail_start
-00022b84 g       .rodata	00000000 blob_tail_end
-00022b84 g       .rodata	00000000 blob_sort_start
-00023568 g       .rodata	00000000 blob_sort_end
-00023568 g       .rodata	00000000 blob_uniq_start
-00023edc g       .rodata	00000000 blob_uniq_end
-00023edc g       .rodata	00000000 blob_tr_start
-00024990 g       .rodata	00000000 blob_tr_end
-00024990 g       .rodata	00000000 blob_rev_start
-000252fc g       .rodata	00000000 blob_rev_end
-000252fc g       .rodata	00000000 blob_seq_start
-00025c18 g       .rodata	00000000 blob_seq_end
-00025c18 g       .rodata	00000000 blob_cmp_start
-00026b14 g       .rodata	00000000 blob_cmp_end
-00026b14 g       .rodata	00000000 blob_tee_start
-0002724c g       .rodata	00000000 blob_tee_end
-0002724c g       .rodata	00000000 blob_find_start
-00027b18 g       .rodata	00000000 blob_find_end
-00027b18 g       .rodata	00000000 blob_forktest_start
-00028550 g       .rodata	00000000 blob_forktest_end
-00028550 g       .rodata	00000000 blob_exectest_start
-00028e50 g       .rodata	00000000 blob_exectest_end
-00028e50 g       .rodata	00000000 blob_mkdir_start
-00029338 g       .rodata	00000000 blob_mkdir_end
-00029338 g       .rodata	00000000 blob_rmdir_start
-00029838 g       .rodata	00000000 blob_rmdir_end
-00029838 g       .rodata	00000000 blob_touch_start
-00029ddc g       .rodata	00000000 blob_touch_end
-00029ddc g       .rodata	00000000 blob_rm_start
-0002a368 g       .rodata	00000000 blob_rm_end
-0002a368 g       .rodata	00000000 blob_cp_start
-0002ac04 g       .rodata	00000000 blob_cp_end
-0002ac04 g       .rodata	00000000 blob_mv_start
-0002b324 g       .rodata	00000000 blob_mv_end
-0002b324 g       .rodata	00000000 blob_uname_start
-0002b64c g       .rodata	00000000 blob_uname_end
-0002b64c g       .rodata	00000000 blob_date_start
-0002bb48 g       .rodata	00000000 blob_date_end
-0002bb48 g       .rodata	00000000 blob_df_start
-0002c38c g       .rodata	00000000 blob_df_end
-0002c38c g       .rodata	00000000 blob_chmod_start
-0002c9e8 g       .rodata	00000000 blob_chmod_end
-0002c9e8 g       .rodata	00000000 blob_chown_start
-0002d1ec g       .rodata	00000000 blob_chown_end
-0002d1ec g       .rodata	00000000 blob_cc_start
-00038630 g       .rodata	00000000 blob_cc_end
-00038630 g       .rodata	00000000 blob_libctest_start
-00039f10 g       .rodata	00000000 blob_libctest_end
-0003b000 g       .bss	00000000 __bss_start
-000880a4 g       .bss	00000000 __bss_end
+000187c0 g     F .text	000000d8 env_set
+000188a0 g     F .text	0000009e env_unset
+00018940 g     F .text	00000096 env_get
+000189e0 g     F .text	00000006 env_count
+000189f0 g     F .text	000000bb env_list
+00018ab0 g     F .text	00000fcb syscall_dispatch
+000730dc g     O .bss	00000004 in_syscall
+00073968 g     O .bss	00000004 proc_exit_code
+00073964 g     O .bss	00000004 proc_exited
+0001a3e0 g     F .text	0000020d sched_fork
+0001a5f0 g     F .text	00000133 sched_wait_user
+0001a730 g     F .text	00000278 sched_exec_user
+00019a80 g     F .text	00000028 proc_is_elf
+00019ab0 g     F .text	0000014c proc_load_elf
+00019dc0 g     F .text	00000006 sched_ticks
+00019dd0 g     F .text	00000018 sched_task_at
+00019df0 g     F .text	0000011d sched_tick
+0001d258 g       .text	00000000 sched_resume
+00083ae4 g     O .bss	00000004 next_esp
+0001a180 g     F .text	00000173 task_spawn
+0001c330 g     F .text	00000044 strrchr
+0001a9b0 g     F .text	000000c7 sched_wait
+0001aa80 g     F .text	000000d1 sched_wait_all
+0001ab60 g     F .text	00000069 sched_any_active
+0001abd0 g     F .text	00000091 sched_reap
+0001ac70 g     F .text	00000006 sched_last_exit
+0001ac80 g     F .text	00000009 sched_task_exit
+0001ade0 g     F .text	000000c3 exc_handler
+0001afd0 g     F .text	0000000a shell_set_cwd
+0001afe0 g     F .text	00000047 shell_print_pwd
+0001b030 g     F .text	0000027b shell_exec
+0001ec48 g     O .rodata	00000004 builtin_cmds_count
+0001ed54 g     O .rodata	000000cc builtin_cmds
+0001c2c0 g     F .text	00000030 strcat
+0001b9c0 g     F .text	00000016 shell_complete_line
+0001c270 g     F .text	00000041 strncmp
+0001c380 g     F .text	00000072 strstr
+0001c6a0 g     F .text	000002ad cmd_help
+0001c950 g     F .text	0000007a cmd_cd
+0001c9d0 g     F .text	00000008 cmd_pwd
+0001c9e0 g     F .text	00000072 cmd_format
+0001ca60 g     F .text	00000016 cmd_whoami
+0001ca80 g     F .text	0000002a cmd_id
+0001cab0 g     F .text	00000044 cmd_users
+0001cb00 g     F .text	0000013c cmd_su
+0001cc40 g     F .text	00000008 cmd_clear
+0001cc50 g     F .text	00000024 cmd_reboot
+0001cc80 g     F .text	00000014 cmd_exit
+0001cca0 g     F .text	00000164 cmd_jobs
+0001ce10 g     F .text	00000008 cmd_wait
+0001ce20 g     F .text	0000002f cmd_env
+0001ce50 g     F .text	000001db cmd_set
+0001d030 g     F .text	00000046 cmd_unset
+0001d080 g     F .text	00000006 user_blob_count
+0001d090 g     F .text	00000017 user_blob_get
+0001d0b0 g     F .text	0000001d user_blob_size
+0001fd38 g       .rodata	00000000 blob_hello_start
+00020064 g       .rodata	00000000 blob_hello_end
+00020064 g       .rodata	00000000 blob_probe_start
+0002060c g       .rodata	00000000 blob_probe_end
+0002060c g       .rodata	00000000 blob_echo_start
+000209e0 g       .rodata	00000000 blob_echo_end
+000209e0 g       .rodata	00000000 blob_cat_start
+000210b8 g       .rodata	00000000 blob_cat_end
+000210b8 g       .rodata	00000000 blob_ls_start
+00021df4 g       .rodata	00000000 blob_ls_end
+00021df4 g       .rodata	00000000 blob_wc_start
+000228e8 g       .rodata	00000000 blob_wc_end
+000228e8 g       .rodata	00000000 blob_grep_start
+00023124 g       .rodata	00000000 blob_grep_end
+00023124 g       .rodata	00000000 blob_head_start
+00023928 g       .rodata	00000000 blob_head_end
+00023928 g       .rodata	00000000 blob_tail_start
+0002427c g       .rodata	00000000 blob_tail_end
+0002427c g       .rodata	00000000 blob_sort_start
+00024c60 g       .rodata	00000000 blob_sort_end
+00024c60 g       .rodata	00000000 blob_uniq_start
+000255d4 g       .rodata	00000000 blob_uniq_end
+000255d4 g       .rodata	00000000 blob_tr_start
+00026088 g       .rodata	00000000 blob_tr_end
+00026088 g       .rodata	00000000 blob_rev_start
+000269f4 g       .rodata	00000000 blob_rev_end
+000269f4 g       .rodata	00000000 blob_seq_start
+00027310 g       .rodata	00000000 blob_seq_end
+00027310 g       .rodata	00000000 blob_cmp_start
+0002820c g       .rodata	00000000 blob_cmp_end
+0002820c g       .rodata	00000000 blob_tee_start
+00028944 g       .rodata	00000000 blob_tee_end
+00028944 g       .rodata	00000000 blob_find_start
+00029210 g       .rodata	00000000 blob_find_end
+00029210 g       .rodata	00000000 blob_forktest_start
+00029c48 g       .rodata	00000000 blob_forktest_end
+00029c48 g       .rodata	00000000 blob_exectest_start
+0002a548 g       .rodata	00000000 blob_exectest_end
+0002a548 g       .rodata	00000000 blob_envtest_start
+0002ae9c g       .rodata	00000000 blob_envtest_end
+0002ae9c g       .rodata	00000000 blob_mkdir_start
+0002b384 g       .rodata	00000000 blob_mkdir_end
+0002b384 g       .rodata	00000000 blob_rmdir_start
+0002b884 g       .rodata	00000000 blob_rmdir_end
+0002b884 g       .rodata	00000000 blob_touch_start
+0002be28 g       .rodata	00000000 blob_touch_end
+0002be28 g       .rodata	00000000 blob_rm_start
+0002c3b4 g       .rodata	00000000 blob_rm_end
+0002c3b4 g       .rodata	00000000 blob_cp_start
+0002cc50 g       .rodata	00000000 blob_cp_end
+0002cc50 g       .rodata	00000000 blob_mv_start
+0002d370 g       .rodata	00000000 blob_mv_end
+0002d370 g       .rodata	00000000 blob_uname_start
+0002d698 g       .rodata	00000000 blob_uname_end
+0002d698 g       .rodata	00000000 blob_date_start
+0002db94 g       .rodata	00000000 blob_date_end
+0002db94 g       .rodata	00000000 blob_df_start
+0002e3d8 g       .rodata	00000000 blob_df_end
+0002e3d8 g       .rodata	00000000 blob_chmod_start
+0002ea34 g       .rodata	00000000 blob_chmod_end
+0002ea34 g       .rodata	00000000 blob_chown_start
+0002f238 g       .rodata	00000000 blob_chown_end
+0002f238 g       .rodata	00000000 blob_cc_start
+0003a72c g       .rodata	00000000 blob_cc_end
+0003a72c g       .rodata	00000000 blob_libctest_start
+0003c00c g       .rodata	00000000 blob_libctest_end
+0003e000 g       .bss	00000000 __bss_start
+0008c2a4 g       .bss	00000000 __bss_end
 00010000 g       .text	00000000 kernel_start
-0001c9b0 g       .text	00000000 disk_bios_call
+0001d130 g       .text	00000000 disk_bios_call
 
 
 
@@ -440,60 +455,60 @@ build\selftest.elf:     file format elf32-i386
 SYMBOL TABLE:
 00000000 l    df *ABS*	00000000 ata.c
 00000000 l    df *ABS*	00000000 auth.c
-00042000 l     O .bss	00000004 cur_uid
-00042004 l     O .bss	00000004 cur_gid
-00041000 l     O .data	00000010 cur_name
+00043000 l     O .bss	00000004 cur_uid
+00043004 l     O .bss	00000004 cur_gid
+00042000 l     O .data	00000010 cur_name
 00021006 l     O .rodata	00000011 auth_hash.hex
-00042008 l     O .bss	00000360 users
-00042368 l     O .bss	00000200 auth_init.buf
+00043008 l     O .bss	00000360 users
+00043368 l     O .bss	00000200 auth_init.buf
 00010910 l     F .text	00000142 auth_add
 00000000 l    df *ABS*	00000000 console.c
-00043988 l     O .bss	00000004 serial_present
-00042570 l     O .bss	00000004 out_pipe
-00042574 l     O .bss	00000004 in_pipe
-00042568 l     O .bss	00000004 cur_y
-0004256c l     O .bss	00000004 cur_x
-00041010 l     O .data	00000004 redirect_node
+00044988 l     O .bss	00000004 serial_present
+00043570 l     O .bss	00000004 out_pipe
+00043574 l     O .bss	00000004 in_pipe
+00043568 l     O .bss	00000004 cur_y
+0004356c l     O .bss	00000004 cur_x
+00042010 l     O .data	00000004 redirect_node
 00011390 l     F .text	00000086 console_getchar_raw
-00042578 l     O .bss	00000001 input_eof
-00041014 l     O .data	00000004 input_node
-0004257c l     O .bss	00000004 input_pos
-00042580 l     O .bss	00000004 input_len
-00042584 l     O .bss	00001000 input_buf
-00043584 l     O .bss	00000004 printf_pos
-00043588 l     O .bss	00000400 printf_buf
+00043578 l     O .bss	00000001 input_eof
+00042014 l     O .data	00000004 input_node
+0004357c l     O .bss	00000004 input_pos
+00043580 l     O .bss	00000004 input_len
+00043584 l     O .bss	00001000 input_buf
+00044584 l     O .bss	00000004 printf_pos
+00044588 l     O .bss	00000400 printf_buf
 00000000 l    df *ABS*	00000000 disk.c
-0004398c l     O .bss	00000001 backend
+0004498c l     O .bss	00000001 backend
 00000000 l    df *ABS*	00000000 editor.c
-00043990 l     O .bss	000000a0 ed_path
-00041018 l     O .data	00000004 ed_node
-00047850 l     O .bss	00002000 ed_loadbuf
-00043a94 l     O .bss	00000004 ed_n
-00043a98 l     O .bss	00003db8 ed_lines
-00043a30 l     O .bss	00000004 ed_hscr
-00043a34 l     O .bss	00000004 ed_top
-00043a38 l     O .bss	00000004 ed_cx
-00043a3c l     O .bss	00000004 ed_cy
-00043a40 l     O .bss	00000001 ed_mod
-00043a41 l     O .bss	00000051 ed_help
-00049850 l     O .bss	00000051 ed_stat
-000498a1 l     O .bss	00002000 ed_savebuf
+00044990 l     O .bss	000000a0 ed_path
+00042018 l     O .data	00000004 ed_node
+00048850 l     O .bss	00002000 ed_loadbuf
+00044a94 l     O .bss	00000004 ed_n
+00044a98 l     O .bss	00003db8 ed_lines
+00044a30 l     O .bss	00000004 ed_hscr
+00044a34 l     O .bss	00000004 ed_top
+00044a38 l     O .bss	00000004 ed_cx
+00044a3c l     O .bss	00000004 ed_cy
+00044a40 l     O .bss	00000001 ed_mod
+00044a41 l     O .bss	00000051 ed_help
+0004a850 l     O .bss	00000051 ed_stat
+0004a8a1 l     O .bss	00002000 ed_savebuf
 00000000 l    df *ABS*	00000000 fs.c
-0004bc00 l     O .bss	00000004 cache_hits
-0004bc04 l     O .bss	00000004 cache_misses
-0004bc08 l     O .bss	00000001 fs_ready
-0004e000 l     O .bss	00000400 scratch
+0004cc00 l     O .bss	00000004 cache_hits
+0004cc04 l     O .bss	00000004 cache_misses
+0004cc08 l     O .bss	00000001 fs_ready
+0004f000 l     O .bss	00000400 scratch
 00017540 l     F .text	000000cc ext2_rd
 00013610 l     F .text	00000058 ext2_rd_inode
 00013690 l     F .text	000000b4 node_perm
-0004d838 l     O .bss	00000020 inode_bmap
+0004e838 l     O .bss	00000020 inode_bmap
 00017880 l     F .text	00000041 find_cb
 00014040 l     F .text	00000185 ext2_dir_walk
 000178d0 l     F .text	0000001b parent_cb
-0004c000 l     O .bss	00000400 blkbuf
+0004d000 l     O .bss	00000400 blkbuf
 00013ba0 l     F .text	0000005b ext2_dir_find
 000141d0 l     F .text	00000043 name_cb
-0004bc09 l     O .bss	00000020 fs_name.nm
+0004cc09 l     O .bss	00000020 fs_name.nm
 00015040 l     F .text	000005c5 ext2_map
 000178f0 l     F .text	0000002f count_cb
 00017920 l     F .text	00000046 child_cb
@@ -503,153 +518,158 @@ SYMBOL TABLE:
 00015610 l     F .text	00000229 ext2_wr
 000148f0 l     F .text	000002f7 ext2_dir_add
 00014bf0 l     F .text	0000016f ext2_flush
-0004d430 l     O .bss	00000088 sb
-0004c400 l     O .bss	00000020 gd
-0004d858 l     O .bss	00000001 imap_dirty
-0004c420 l     O .bss	00000001 gd_dirty
-0004d860 l     O .bss	00000001 sb_dirty
+0004e430 l     O .bss	00000088 sb
+0004d400 l     O .bss	00000020 gd
+0004e858 l     O .bss	00000001 imap_dirty
+0004d420 l     O .bss	00000001 gd_dirty
+0004e860 l     O .bss	00000001 sb_dirty
 00014820 l     F .text	00000065 ext2_wr_inode
-0004d85c l     O .bss	00000001 bmap_dirty
-0004d4b8 l     O .bss	00000380 block_bmap
+0004e85c l     O .bss	00000001 bmap_dirty
+0004e4b8 l     O .bss	00000380 block_bmap
 00015840 l     F .text	0000005f ext2_free_block
-0004e400 l     O .bss	00000400 indir_buf
+0004f400 l     O .bss	00000400 indir_buf
 00017970 l     F .text	000000c4 ext2_alloc_block
-0004e800 l     O .bss	00000400 indir2_buf
-0004f000 l     O .bss	00000020 cvalid
-0004f020 l     O .bss	00000080 clbn
-0004ec00 l     O .bss	00000400 ext2_wr.vbuf
-00057400 l     O .bss	00000004 cseq
-00057404 l     O .bss	00000080 cage
+0004f800 l     O .bss	00000400 indir2_buf
+00050000 l     O .bss	00000020 cvalid
+00050020 l     O .bss	00000080 clbn
+0004fc00 l     O .bss	00000400 ext2_wr.vbuf
+00058400 l     O .bss	00000004 cseq
+00058404 l     O .bss	00000080 cage
 00017a40 l     F .text	000002e9 cache_victim
-0004f400 l     O .bss	00008000 cdata
-0004c424 l     O .bss	00000001 in_write
+00050400 l     O .bss	00008000 cdata
+0004d424 l     O .bss	00000001 in_write
 00016700 l     F .text	000004a9 ext2_free_data
 00015bb0 l     F .text	0000019c ext2_read_at
-0004c430 l     O .bss	00001000 fs_copy.cbuf
+0004d430 l     O .bss	00001000 fs_copy.cbuf
 000161a0 l     F .text	000001e7 ext2_dir_del
 00016390 l     F .text	000000db ext2_dir_set_dotdot
 00017d30 l     F .text	00000038 empty_cb
-0004dc00 l     O .bss	00000400 fs_format.verify
+0004ec00 l     O .bss	00000400 fs_format.verify
 000214fe l     O .rodata	0000003b fs_format.motd
 00021539 l     O .rodata	00000045 fs_format.readme
 0002157e l     O .rodata	0000006b fs_format.hello
 00000000 l    df *ABS*	00000000 kernel.c
-00058c04 l     O .bss	00000004 t_fail
-00058c00 l     O .bss	00000004 t_pass
-00057800 l     O .bss	00000400 selftest.chunk
-00023063 l     O .rodata	0000051f selftest.ctsrc
-00023582 l     O .rodata	00000024 selftest.badsrc
-000235a6 l     O .rodata	000001dc selftest.clisrc
-00023782 l     O .rodata	000001fb selftest.cusrc
-0002397d l     O .rodata	00000080 selftest.spin1src
-000239fd l     O .rodata	00000080 selftest.spin2src
-00023a7d l     O .rodata	00000042 selftest.segsrc
-00057c00 l     O .bss	00000400 selftest.dbuf
-00058400 l     O .bss	00000400 selftest.pat
-00058800 l     O .bss	00000400 selftest.back
-00058000 l     O .bss	00000400 selftest.ibuf
+00059c04 l     O .bss	00000004 t_fail
+00059c00 l     O .bss	00000004 t_pass
+00058800 l     O .bss	00000400 selftest.chunk
+000231bc l     O .rodata	0000051f selftest.ctsrc
+000236db l     O .rodata	00000024 selftest.badsrc
+000236ff l     O .rodata	000001dc selftest.clisrc
+000238db l     O .rodata	000001fb selftest.cusrc
+00023ad6 l     O .rodata	00000080 selftest.spin1src
+00023b56 l     O .rodata	00000080 selftest.spin2src
+00023bd6 l     O .rodata	00000042 selftest.segsrc
+00058c00 l     O .bss	00000400 selftest.dbuf
+00059400 l     O .bss	00000400 selftest.pat
+00059800 l     O .bss	00000400 selftest.back
+00059000 l     O .bss	00000400 selftest.ibuf
 00000000 l    df *ABS*	00000000 keyboard.c
-00058c08 l     O .bss	00000004 caps_on
-00058c0c l     O .bss	00000001 shift_down
-00023b38 l     O .rodata	00000080 kbd_shift
-00023bb8 l     O .rodata	00000080 kbd_plain
-00058c10 l     O .bss	00000001 ctrl_down
+00059c08 l     O .bss	00000004 caps_on
+00059c0c l     O .bss	00000001 shift_down
+00023c90 l     O .rodata	00000080 kbd_shift
+00023d10 l     O .rodata	00000080 kbd_plain
+00059c10 l     O .bss	00000001 ctrl_down
 00000000 l    df *ABS*	00000000 mm.c
-00059000 l     O .bss	00001000 ident_table
-0005a000 l     O .bss	00001000 pool_table
-0005b000 l     O .bss	00001000 kernel_dir
-0005c000 l     O .bss	00004000 task_dir
-00060000 l     O .bss	00004000 task_table
-00064000 l     O .bss	00004000 task_table2
+0005a000 l     O .bss	00001000 ident_table
+0005b000 l     O .bss	00001000 pool_table
+0005c000 l     O .bss	00001000 kernel_dir
+0005d000 l     O .bss	00004000 task_dir
+00061000 l     O .bss	00004000 task_table
+00065000 l     O .bss	00004000 task_table2
 00000000 l    df *ABS*	00000000 pipe.c
-00068000 l     O .bss	00000010 pipe_used
-00068010 l     O .bss	00010020 pipes
+00069000 l     O .bss	00000010 pipe_used
+00069010 l     O .bss	00010020 pipes
 00000000 l    df *ABS*	00000000 proc.c
-00078030 l     O .bss	0000006a tss_data
-0007809a l     O .bss	00000040 gdt
-000780e0 l     O .bss	00000080 fds
-0004101c l     O .data	00000004 cur_cwd_node
-00023cc4 l     O .rodata	00000030 sys_date.months
-00078168 l     O .bss	0000000c int_to_str.b
+00079030 l     O .bss	0000006a tss_data
+0007909a l     O .bss	00000040 gdt
+000790e0 l     O .bss	00000080 fds
+0004201c l     O .data	00000004 cur_cwd_node
+00079760 l     O .bss	00000004 env_n
+00079160 l     O .bss	00000600 env_vals
+00079764 l     O .bss	00000200 env_names
+00023e20 l     O .rodata	00000030 sys_date.months
+0007996c l     O .bss	0000000c int_to_str.b
 00000000 l    df *ABS*	00000000 rtc.c
 00000000 l    df *ABS*	00000000 sched.c
-00078180 l     O .bss	00000004 tick_count
-00078184 l     O .bss	00000154 tasks
-0001ce30 l     F .text	00000171 sched_pick_next
-00041020 l     O .data	00000004 current
-0001cfb0 l     F .text	000000e9 sched_start
-000882e8 l     O .bss	00000004 sched_rr
-0001d220 l     F .text	000000d3 build_user_stack
-00041024 l     O .data	00000004 next_pid
-000782e0 l     O .bss	00010000 kstacks
-000882e0 l     O .bss	00000004 last_exit_code
-0001dbb0 l     F .text	00000143 task_retire
+00079980 l     O .bss	00000004 tick_count
+00079984 l     O .bss	00000154 tasks
+0001d440 l     F .text	00000171 sched_pick_next
+00042020 l     O .data	00000004 current
+0001d5c0 l     F .text	000000e9 sched_start
+00089ae8 l     O .bss	00000004 sched_rr
+0001d830 l     F .text	000000d3 build_user_stack
+00042024 l     O .data	00000004 next_pid
+00079ae0 l     O .bss	00010000 kstacks
+00089ae0 l     O .bss	00000004 last_exit_code
+0001e1c0 l     F .text	00000143 task_retire
 00000000 l    df *ABS*	00000000 shell.c
-00041028 l     O .data	00000004 cwd
-000882ec l     O .bss	000000a0 pwd_buf
-0001ef20 l     F .text	00000043 build_path_rec
-0001e1d0 l     F .text	00000379 parse_line
-0001e550 l     F .text	00000381 exec_segment
-0008a390 l     O .bss	00000400 parse_store
-0001ef70 l     F .text	00000112 run_script
-0001e900 l     F .text	0000043b complete_hook
-0008b794 l     O .bss	00000800 complete_hook.cands
-0008838c l     O .bss	00000004 history_count
-00088390 l     O .bss	00002000 history
-0004102c l     O .data	00000004 hist_idx
-0001ee50 l     F .text	000000cd line_hook
-0008bf94 l     O .bss	00000100 saved_line
-0008a790 l     O .bss	00000004 script_depth
-0008a794 l     O .bss	00001000 script_buf
+00042028 l     O .data	00000004 cwd
+00089aec l     O .bss	000000a0 pwd_buf
+0001f530 l     F .text	00000043 build_path_rec
+0001e7e0 l     F .text	00000379 parse_line
+0001eb60 l     F .text	00000381 exec_segment
+0008bb90 l     O .bss	00000400 parse_store
+0001f580 l     F .text	00000112 run_script
+0001ef10 l     F .text	0000043b complete_hook
+0008cf94 l     O .bss	00000800 complete_hook.cands
+00089b8c l     O .bss	00000004 history_count
+00089b90 l     O .bss	00002000 history
+0004202c l     O .data	00000004 hist_idx
+0001f460 l     F .text	000000cd line_hook
+0008d794 l     O .bss	00000100 saved_line
+0008bf90 l     O .bss	00000004 script_depth
+0008bf94 l     O .bss	00001000 script_buf
 00000000 l    df *ABS*	00000000 string.c
 00000000 l    df *ABS*	00000000 tools.c
+0008d894 l     O .bss	00000a00 cmd_help.names
+000241a4 l     O .rodata	00000108 bin_desc
 00000000 l    df *ABS*	00000000 userspace.c
-00041030 l     O .data	00000180 blobs
+00042030 l     O .data	0000018c blobs
 00000000 l    df *ABS*	00000000 kernel\entry.asm
-0008c0a4 l       .bss	00000000 stack_bottom
-000900a4 l       .bss	00000000 stack_top
+0008e2a4 l       .bss	00000000 stack_bottom
+000922a4 l       .bss	00000000 stack_top
 00010024 l       .text	00000000 kernel_start.hang
 00000000 l    df *ABS*	00000000 kernel\disk_bios.asm
 00006000 l       *ABS*	00000000 STUB_BASE
-0001fcd5 l       .text	00000000 stub32_back
-0001fd0c l       .text	00000000 stub16_start.rm_entry
-0001fd41 l       .text	00000000 stub16_start.use15
-0001fd43 l       .text	00000000 stub16_start.done
-0001fd57 l       .text	00000000 stub16_start.back
+00020695 l       .text	00000000 stub32_back
+000206cc l       .text	00000000 stub16_start.rm_entry
+00020701 l       .text	00000000 stub16_start.use15
+00020703 l       .text	00000000 stub16_start.done
+00020717 l       .text	00000000 stub16_start.back
 00000000 l    df *ABS*	00000000 kernel\proc_asm.asm
-0001fd9f l       .text	00000000 idt_stub_0x80.exit_path
-0001fdd5 l       .text	00000000 exc_stub_0
-0001fdeb l       .text	00000000 exc_stub_1
-0001fe01 l       .text	00000000 exc_stub_2
-0001fe17 l       .text	00000000 exc_stub_3
-0001fe2d l       .text	00000000 exc_stub_4
-0001fe43 l       .text	00000000 exc_stub_5
-0001fe59 l       .text	00000000 exc_stub_6
-0001fe6f l       .text	00000000 exc_stub_7
-0001fe85 l       .text	00000000 exc_stub_8
-0001fe9b l       .text	00000000 exc_stub_9
-0001feb1 l       .text	00000000 exc_stub_10
-0001fec7 l       .text	00000000 exc_stub_11
-0001fedd l       .text	00000000 exc_stub_12
-0001fef3 l       .text	00000000 exc_stub_13
-0001ff09 l       .text	00000000 exc_stub_14
-0001ff1f l       .text	00000000 exc_stub_15
-0001ff35 l       .text	00000000 exc_stub_16
-0001ff4b l       .text	00000000 exc_stub_17
-0001ff61 l       .text	00000000 exc_stub_18
-0001ff77 l       .text	00000000 exc_stub_19
-0001ff8d l       .text	00000000 exc_stub_20
-0001ffa3 l       .text	00000000 exc_stub_21
-0001ffb9 l       .text	00000000 exc_stub_22
-0001ffcf l       .text	00000000 exc_stub_23
-0001ffe5 l       .text	00000000 exc_stub_24
-0001fffb l       .text	00000000 exc_stub_25
-00020011 l       .text	00000000 exc_stub_26
-00020027 l       .text	00000000 exc_stub_27
-0002003d l       .text	00000000 exc_stub_28
-00020053 l       .text	00000000 exc_stub_29
-00020069 l       .text	00000000 exc_stub_30
-0002007f l       .text	00000000 exc_stub_31
+0002075f l       .text	00000000 idt_stub_0x80.exit_path
+00020795 l       .text	00000000 exc_stub_0
+000207ab l       .text	00000000 exc_stub_1
+000207c1 l       .text	00000000 exc_stub_2
+000207d7 l       .text	00000000 exc_stub_3
+000207ed l       .text	00000000 exc_stub_4
+00020803 l       .text	00000000 exc_stub_5
+00020819 l       .text	00000000 exc_stub_6
+0002082f l       .text	00000000 exc_stub_7
+00020845 l       .text	00000000 exc_stub_8
+0002085b l       .text	00000000 exc_stub_9
+00020871 l       .text	00000000 exc_stub_10
+00020887 l       .text	00000000 exc_stub_11
+0002089d l       .text	00000000 exc_stub_12
+000208b3 l       .text	00000000 exc_stub_13
+000208c9 l       .text	00000000 exc_stub_14
+000208df l       .text	00000000 exc_stub_15
+000208f5 l       .text	00000000 exc_stub_16
+0002090b l       .text	00000000 exc_stub_17
+00020921 l       .text	00000000 exc_stub_18
+00020937 l       .text	00000000 exc_stub_19
+0002094d l       .text	00000000 exc_stub_20
+00020963 l       .text	00000000 exc_stub_21
+00020979 l       .text	00000000 exc_stub_22
+0002098f l       .text	00000000 exc_stub_23
+000209a5 l       .text	00000000 exc_stub_24
+000209bb l       .text	00000000 exc_stub_25
+000209d1 l       .text	00000000 exc_stub_26
+000209e7 l       .text	00000000 exc_stub_27
+000209fd l       .text	00000000 exc_stub_28
+00020a13 l       .text	00000000 exc_stub_29
+00020a29 l       .text	00000000 exc_stub_30
+00020a3f l       .text	00000000 exc_stub_31
 00000000 l    df *ABS*	00000000 kernel\userblobs.asm
 00010030 g     F .text	000000ff ata_read
 00010130 g     F .text	00000149 ata_write
@@ -660,13 +680,13 @@ SYMBOL TABLE:
 00010350 g     F .text	000000c8 auth_hash
 00010420 g     F .text	00000119 auth_verify
 00010540 g     F .text	00000129 auth_lookup_name
-0001f160 g     F .text	00000028 strcmp
+0001f770 g     F .text	00000028 strcmp
 00010670 g     F .text	00000291 auth_init
-0001f510 g     F .text	00000063 memset
+0001fb20 g     F .text	00000063 memset
 00013800 g     F .text	000001b9 fs_resolve
 00015b90 g     F .text	00000017 fs_read_file
-0001f210 g     F .text	00000038 strchr
-0001f0d0 g     F .text	0000008a strncpy
+0001f820 g     F .text	00000038 strchr
+0001f6e0 g     F .text	0000008a strncpy
 00010a60 g     F .text	00000053 auth_user_count
 00010ac0 g     F .text	000000c2 auth_lookup_uid
 00010b90 g     F .text	000000e3 auth_user_at
@@ -681,13 +701,13 @@ SYMBOL TABLE:
 00010f70 g     F .text	0000000a console_set_target
 00010f80 g     F .text	000003cf console_write
 00015b70 g     F .text	00000017 fs_append
-0001b530 g     F .text	0000010b pipe_write
+0001b770 g     F .text	0000010b pipe_write
 00011350 g     F .text	0000001a console_puts
-0001f090 g     F .text	0000001b strlen
+0001f6a0 g     F .text	0000001b strlen
 00011370 g     F .text	00000010 console_putc
 00011380 g     F .text	00000002 console_getchar_raw_pub
-0001b640 g     F .text	000000f3 pipe_read
-0001b130 g     F .text	00000128 kbd_getchar_nb
+0001b880 g     F .text	000000f3 pipe_read
+0001b370 g     F .text	00000128 kbd_getchar_nb
 00011420 g     F .text	00000008 console_input_eof
 00011430 g     F .text	00000247 console_gets_hooked
 00011680 g     F .text	00000013 console_gets
@@ -700,32 +720,32 @@ SYMBOL TABLE:
 000117d0 g     F .text	0000006a console_vga_write
 00011840 g     F .text	00000e39 kprintf
 00012680 g     F .text	00000067 disk_init
-0001fcff g       .text	00000000 stub16_start
-0001fd67 g       .text	00000000 stub16_end
-0001f320 g     F .text	00000094 memcpy
+000206bf g       .text	00000000 stub16_start
+00020727 g       .text	00000000 stub16_end
+0001f930 g     F .text	00000094 memcpy
 000126f0 g     F .text	00000014 disk_read
 00012710 g     F .text	00000014 disk_write
 00012730 g     F .text	0000000a disk_backend
 00012740 g     F .text	00000014 disk_name
 00012760 g     F .text	00000e0c cmd_edit
-0001dee0 g     F .text	00000006 shell_get_cwd
+0001e4f0 g     F .text	00000006 shell_get_cwd
 00013750 g     F .text	000000a9 fs_type
 00013ed0 g     F .text	000000ce fs_size
-0001f0b0 g     F .text	0000001e strcpy
-0001b260 g     F .text	0000000d kbd_getchar
-0001f3c0 g     F .text	00000144 memmove
+0001f6c0 g     F .text	0000001e strcpy
+0001b4a0 g     F .text	0000000d kbd_getchar
+0001f9d0 g     F .text	00000144 memmove
 00013c00 g     F .text	000001c1 fs_resolve_parent
 00013570 g     F .text	00000006 fs_cache_hits
 00013580 g     F .text	00000006 fs_cache_misses
 00013590 g     F .text	00000075 fs_mode
 00013670 g     F .text	00000017 fs_access
 000139c0 g     F .text	000001db fs_parent
-0001f580 g     F .text	0000003b memcmp
+0001fb90 g     F .text	0000003b memcmp
 00013dd0 g     F .text	000000f7 fs_find_child
 00013fa0 g     F .text	00000092 fs_name
 00014220 g     F .text	000000ae fs_count_children
 000142d0 g     F .text	000000ed fs_child
-0001cb20 g     F .text	000001b8 rtc_read
+0001d130 g     F .text	000001b8 rtc_read
 00014d60 g     F .text	000002da fs_mkdir
 00015d50 g     F .text	00000019 fs_read_at
 00015d70 g     F .text	0000013e fs_copy
@@ -741,146 +761,156 @@ SYMBOL TABLE:
 00016ed0 g     F .text	00000006 fs_inodes_total
 00016ee0 g     F .text	0000003c fs_phys_block
 00016f20 g     F .text	00000620 fs_format
-0001fc40 g     F .text	00000059 user_seed_bin
+00020600 g     F .text	00000059 user_seed_bin
 00017610 g     F .text	0000026e fs_init
-00017d70 g     F .text	000032d4 selftest
-0001df50 g     F .text	0000027b shell_exec
-0001f2a0 g     F .text	00000072 strstr
-0001cce0 g     F .text	00000006 sched_ticks
-0001da80 g     F .text	00000069 sched_any_active
-0001e8e0 g     F .text	00000016 shell_complete_line
-0001ba90 g     F .text	0000000a proc_set_cwd
-0001d0a0 g     F .text	00000173 task_spawn
-0001d8d0 g     F .text	000000c7 sched_wait
-0001db90 g     F .text	00000006 sched_last_exit
-0001b050 g     F .text	000000a4 kmain
-0001b100 g     F .text	00000019 kbd_init
-0008c0a0 g       .bss	00000000 kernel_stack_top
-0001b780 g     F .text	000000f9 proc_gdt_init
-0001b880 g     F .text	000000b5 proc_idt_init
-0001b940 g     F .text	00000141 proc_fd_init
-0001b270 g     F .text	000000b4 mm_init
-0001ddd0 g     F .text	0000010e sched_init
-0001ed40 g     F .text	00000109 shell_run
-0001b120 g     F .text	00000006 kbd_capslock
-0001b330 g     F .text	00000006 mm_kernel_cr3
-0001b340 g     F .text	00000148 mm_task_setup
-0001b490 g     F .text	00000068 pipe_create
-0001b500 g     F .text	00000030 pipe_reset
-0001b740 g     F .text	00000029 pipe_at_eof
-0001b770 g     F .text	0000000a proc_set_kernel_stack
-0001fd70 g       .text	00000000 idt_stub_0x80
-000411b0 g       .data	00000000 qwnix_idt
-000419b0 g       .data	00000000 exc_stub_table
-0001fda7 g       .text	00000000 idt_stub_irq0
-0001baa0 g     F .text	00000006 proc_get_cwd
-0001bab0 g     F .text	00000eeb syscall_dispatch
-000780dc g     O .bss	00000004 in_syscall
-00078164 g     O .bss	00000004 proc_exit_code
-00078160 g     O .bss	00000004 proc_exited
-0001d300 g     F .text	0000020d sched_fork
-0001d510 g     F .text	00000133 sched_wait_user
-0001d650 g     F .text	00000278 sched_exec_user
-0001c9a0 g     F .text	00000028 proc_is_elf
-0001c9d0 g     F .text	0000014c proc_load_elf
-0001ccf0 g     F .text	00000018 sched_task_at
-0001cd10 g     F .text	0000011d sched_tick
-0001fdc8 g       .text	00000000 sched_resume
-000882e4 g     O .bss	00000004 next_esp
-0001f250 g     F .text	00000044 strrchr
-0001d9a0 g     F .text	000000d1 sched_wait_all
-0001daf0 g     F .text	00000091 sched_reap
-0001dba0 g     F .text	00000009 sched_task_exit
-0001dd00 g     F .text	000000c3 exc_handler
-0001def0 g     F .text	0000000a shell_set_cwd
-0001df00 g     F .text	00000047 shell_print_pwd
-00024044 g     O .rodata	00000004 builtin_cmds_count
-00024048 g     O .rodata	000000a8 builtin_cmds
-0001f1e0 g     F .text	00000030 strcat
-0001f190 g     F .text	00000041 strncmp
-0001f5c0 g     F .text	00000156 cmd_help
-0001f720 g     F .text	0000007a cmd_cd
-0001f7a0 g     F .text	00000008 cmd_pwd
-0001f7b0 g     F .text	00000072 cmd_format
-0001f830 g     F .text	00000016 cmd_whoami
-0001f850 g     F .text	0000002a cmd_id
-0001f880 g     F .text	00000044 cmd_users
-0001f8d0 g     F .text	0000013c cmd_su
-0001fa10 g     F .text	00000008 cmd_clear
-0001fa20 g     F .text	00000024 cmd_reboot
-0001fa50 g     F .text	00000014 cmd_exit
-0001fa70 g     F .text	00000164 cmd_jobs
-0001fbe0 g     F .text	00000008 cmd_wait
-0001fbf0 g     F .text	00000006 user_blob_count
-0001fc00 g     F .text	00000017 user_blob_get
-0001fc20 g     F .text	0000001d user_blob_size
-00024a40 g       .rodata	00000000 blob_hello_start
-00024d6c g       .rodata	00000000 blob_hello_end
-00024d6c g       .rodata	00000000 blob_probe_start
-00025314 g       .rodata	00000000 blob_probe_end
-00025314 g       .rodata	00000000 blob_echo_start
-000256e8 g       .rodata	00000000 blob_echo_end
-000256e8 g       .rodata	00000000 blob_cat_start
-00025dc0 g       .rodata	00000000 blob_cat_end
-00025dc0 g       .rodata	00000000 blob_ls_start
-00026afc g       .rodata	00000000 blob_ls_end
-00026afc g       .rodata	00000000 blob_wc_start
-000275f0 g       .rodata	00000000 blob_wc_end
-000275f0 g       .rodata	00000000 blob_grep_start
-00027e2c g       .rodata	00000000 blob_grep_end
-00027e2c g       .rodata	00000000 blob_head_start
-00028630 g       .rodata	00000000 blob_head_end
-00028630 g       .rodata	00000000 blob_tail_start
-00028f84 g       .rodata	00000000 blob_tail_end
-00028f84 g       .rodata	00000000 blob_sort_start
-00029968 g       .rodata	00000000 blob_sort_end
-00029968 g       .rodata	00000000 blob_uniq_start
-0002a2dc g       .rodata	00000000 blob_uniq_end
-0002a2dc g       .rodata	00000000 blob_tr_start
-0002ad90 g       .rodata	00000000 blob_tr_end
-0002ad90 g       .rodata	00000000 blob_rev_start
-0002b6fc g       .rodata	00000000 blob_rev_end
-0002b6fc g       .rodata	00000000 blob_seq_start
-0002c018 g       .rodata	00000000 blob_seq_end
-0002c018 g       .rodata	00000000 blob_cmp_start
-0002cf14 g       .rodata	00000000 blob_cmp_end
-0002cf14 g       .rodata	00000000 blob_tee_start
-0002d64c g       .rodata	00000000 blob_tee_end
-0002d64c g       .rodata	00000000 blob_find_start
-0002df18 g       .rodata	00000000 blob_find_end
-0002df18 g       .rodata	00000000 blob_forktest_start
-0002e950 g       .rodata	00000000 blob_forktest_end
-0002e950 g       .rodata	00000000 blob_exectest_start
-0002f250 g       .rodata	00000000 blob_exectest_end
-0002f250 g       .rodata	00000000 blob_mkdir_start
-0002f738 g       .rodata	00000000 blob_mkdir_end
-0002f738 g       .rodata	00000000 blob_rmdir_start
-0002fc38 g       .rodata	00000000 blob_rmdir_end
-0002fc38 g       .rodata	00000000 blob_touch_start
-000301dc g       .rodata	00000000 blob_touch_end
-000301dc g       .rodata	00000000 blob_rm_start
-00030768 g       .rodata	00000000 blob_rm_end
-00030768 g       .rodata	00000000 blob_cp_start
-00031004 g       .rodata	00000000 blob_cp_end
-00031004 g       .rodata	00000000 blob_mv_start
-00031724 g       .rodata	00000000 blob_mv_end
-00031724 g       .rodata	00000000 blob_uname_start
-00031a4c g       .rodata	00000000 blob_uname_end
-00031a4c g       .rodata	00000000 blob_date_start
-00031f48 g       .rodata	00000000 blob_date_end
-00031f48 g       .rodata	00000000 blob_df_start
-0003278c g       .rodata	00000000 blob_df_end
-0003278c g       .rodata	00000000 blob_chmod_start
-00032de8 g       .rodata	00000000 blob_chmod_end
-00032de8 g       .rodata	00000000 blob_chown_start
-000335ec g       .rodata	00000000 blob_chown_end
-000335ec g       .rodata	00000000 blob_cc_start
-0003ea30 g       .rodata	00000000 blob_cc_end
-0003ea30 g       .rodata	00000000 blob_libctest_start
-00040310 g       .rodata	00000000 blob_libctest_end
-00042000 g       .bss	00000000 __bss_start
-000900a4 g       .bss	00000000 __bss_end
+00017d70 g     F .text	0000351b selftest
+0001e560 g     F .text	0000027b shell_exec
+0001f8b0 g     F .text	00000072 strstr
+0001d2f0 g     F .text	00000006 sched_ticks
+0001e090 g     F .text	00000069 sched_any_active
+0001eef0 g     F .text	00000016 shell_complete_line
+0001bcd0 g     F .text	0000000a proc_set_cwd
+0001d6b0 g     F .text	00000173 task_spawn
+0001dee0 g     F .text	000000c7 sched_wait
+0001e1a0 g     F .text	00000006 sched_last_exit
+0001b290 g     F .text	000000a4 kmain
+0001b340 g     F .text	00000019 kbd_init
+0008e2a0 g       .bss	00000000 kernel_stack_top
+0001b9c0 g     F .text	000000f9 proc_gdt_init
+0001bac0 g     F .text	000000b5 proc_idt_init
+0001bb80 g     F .text	00000141 proc_fd_init
+0001b4b0 g     F .text	000000b4 mm_init
+0001e3e0 g     F .text	0000010e sched_init
+0001f350 g     F .text	00000109 shell_run
+0001b360 g     F .text	00000006 kbd_capslock
+0001b570 g     F .text	00000006 mm_kernel_cr3
+0001b580 g     F .text	00000148 mm_task_setup
+0001b6d0 g     F .text	00000068 pipe_create
+0001b740 g     F .text	00000030 pipe_reset
+0001b980 g     F .text	00000029 pipe_at_eof
+0001b9b0 g     F .text	0000000a proc_set_kernel_stack
+00020730 g       .text	00000000 idt_stub_0x80
+000421bc g       .data	00000000 qwnix_idt
+000429bc g       .data	00000000 exc_stub_table
+00020767 g       .text	00000000 idt_stub_irq0
+0001bce0 g     F .text	00000006 proc_get_cwd
+0001bcf0 g     F .text	000000d8 env_set
+0001bdd0 g     F .text	0000009e env_unset
+0001be70 g     F .text	00000096 env_get
+0001bf10 g     F .text	00000006 env_count
+0001bf20 g     F .text	000000bb env_list
+0001bfe0 g     F .text	00000fcb syscall_dispatch
+000790dc g     O .bss	00000004 in_syscall
+00079968 g     O .bss	00000004 proc_exit_code
+00079964 g     O .bss	00000004 proc_exited
+0001d910 g     F .text	0000020d sched_fork
+0001db20 g     F .text	00000133 sched_wait_user
+0001dc60 g     F .text	00000278 sched_exec_user
+0001cfb0 g     F .text	00000028 proc_is_elf
+0001cfe0 g     F .text	0000014c proc_load_elf
+0001d300 g     F .text	00000018 sched_task_at
+0001d320 g     F .text	0000011d sched_tick
+00020788 g       .text	00000000 sched_resume
+00089ae4 g     O .bss	00000004 next_esp
+0001f860 g     F .text	00000044 strrchr
+0001dfb0 g     F .text	000000d1 sched_wait_all
+0001e100 g     F .text	00000091 sched_reap
+0001e1b0 g     F .text	00000009 sched_task_exit
+0001e310 g     F .text	000000c3 exc_handler
+0001e500 g     F .text	0000000a shell_set_cwd
+0001e510 g     F .text	00000047 shell_print_pwd
+000241a0 g     O .rodata	00000004 builtin_cmds_count
+000242ac g     O .rodata	000000cc builtin_cmds
+0001f7f0 g     F .text	00000030 strcat
+0001f7a0 g     F .text	00000041 strncmp
+0001fbd0 g     F .text	000002ad cmd_help
+0001fe80 g     F .text	0000007a cmd_cd
+0001ff00 g     F .text	00000008 cmd_pwd
+0001ff10 g     F .text	00000072 cmd_format
+0001ff90 g     F .text	00000016 cmd_whoami
+0001ffb0 g     F .text	0000002a cmd_id
+0001ffe0 g     F .text	00000044 cmd_users
+00020030 g     F .text	0000013c cmd_su
+00020170 g     F .text	00000008 cmd_clear
+00020180 g     F .text	00000024 cmd_reboot
+000201b0 g     F .text	00000014 cmd_exit
+000201d0 g     F .text	00000164 cmd_jobs
+00020340 g     F .text	00000008 cmd_wait
+00020350 g     F .text	0000002f cmd_env
+00020380 g     F .text	000001db cmd_set
+00020560 g     F .text	00000046 cmd_unset
+000205b0 g     F .text	00000006 user_blob_count
+000205c0 g     F .text	00000017 user_blob_get
+000205e0 g     F .text	0000001d user_blob_size
+00025290 g       .rodata	00000000 blob_hello_start
+000255bc g       .rodata	00000000 blob_hello_end
+000255bc g       .rodata	00000000 blob_probe_start
+00025b64 g       .rodata	00000000 blob_probe_end
+00025b64 g       .rodata	00000000 blob_echo_start
+00025f38 g       .rodata	00000000 blob_echo_end
+00025f38 g       .rodata	00000000 blob_cat_start
+00026610 g       .rodata	00000000 blob_cat_end
+00026610 g       .rodata	00000000 blob_ls_start
+0002734c g       .rodata	00000000 blob_ls_end
+0002734c g       .rodata	00000000 blob_wc_start
+00027e40 g       .rodata	00000000 blob_wc_end
+00027e40 g       .rodata	00000000 blob_grep_start
+0002867c g       .rodata	00000000 blob_grep_end
+0002867c g       .rodata	00000000 blob_head_start
+00028e80 g       .rodata	00000000 blob_head_end
+00028e80 g       .rodata	00000000 blob_tail_start
+000297d4 g       .rodata	00000000 blob_tail_end
+000297d4 g       .rodata	00000000 blob_sort_start
+0002a1b8 g       .rodata	00000000 blob_sort_end
+0002a1b8 g       .rodata	00000000 blob_uniq_start
+0002ab2c g       .rodata	00000000 blob_uniq_end
+0002ab2c g       .rodata	00000000 blob_tr_start
+0002b5e0 g       .rodata	00000000 blob_tr_end
+0002b5e0 g       .rodata	00000000 blob_rev_start
+0002bf4c g       .rodata	00000000 blob_rev_end
+0002bf4c g       .rodata	00000000 blob_seq_start
+0002c868 g       .rodata	00000000 blob_seq_end
+0002c868 g       .rodata	00000000 blob_cmp_start
+0002d764 g       .rodata	00000000 blob_cmp_end
+0002d764 g       .rodata	00000000 blob_tee_start
+0002de9c g       .rodata	00000000 blob_tee_end
+0002de9c g       .rodata	00000000 blob_find_start
+0002e768 g       .rodata	00000000 blob_find_end
+0002e768 g       .rodata	00000000 blob_forktest_start
+0002f1a0 g       .rodata	00000000 blob_forktest_end
+0002f1a0 g       .rodata	00000000 blob_exectest_start
+0002faa0 g       .rodata	00000000 blob_exectest_end
+0002faa0 g       .rodata	00000000 blob_envtest_start
+000303f4 g       .rodata	00000000 blob_envtest_end
+000303f4 g       .rodata	00000000 blob_mkdir_start
+000308dc g       .rodata	00000000 blob_mkdir_end
+000308dc g       .rodata	00000000 blob_rmdir_start
+00030ddc g       .rodata	00000000 blob_rmdir_end
+00030ddc g       .rodata	00000000 blob_touch_start
+00031380 g       .rodata	00000000 blob_touch_end
+00031380 g       .rodata	00000000 blob_rm_start
+0003190c g       .rodata	00000000 blob_rm_end
+0003190c g       .rodata	00000000 blob_cp_start
+000321a8 g       .rodata	00000000 blob_cp_end
+000321a8 g       .rodata	00000000 blob_mv_start
+000328c8 g       .rodata	00000000 blob_mv_end
+000328c8 g       .rodata	00000000 blob_uname_start
+00032bf0 g       .rodata	00000000 blob_uname_end
+00032bf0 g       .rodata	00000000 blob_date_start
+000330ec g       .rodata	00000000 blob_date_end
+000330ec g       .rodata	00000000 blob_df_start
+00033930 g       .rodata	00000000 blob_df_end
+00033930 g       .rodata	00000000 blob_chmod_start
+00033f8c g       .rodata	00000000 blob_chmod_end
+00033f8c g       .rodata	00000000 blob_chown_start
+00034790 g       .rodata	00000000 blob_chown_end
+00034790 g       .rodata	00000000 blob_cc_start
+0003fc84 g       .rodata	00000000 blob_cc_end
+0003fc84 g       .rodata	00000000 blob_libctest_start
+00041564 g       .rodata	00000000 blob_libctest_end
+00043000 g       .bss	00000000 __bss_start
+000922a4 g       .bss	00000000 __bss_end
 00010000 g       .text	00000000 kernel_start
-0001fca0 g       .text	00000000 disk_bios_call
+00020660 g       .text	00000000 disk_bios_call
 
 

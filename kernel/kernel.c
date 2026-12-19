@@ -328,6 +328,36 @@ void selftest(void)
            strcmp(buf, "parent 1\n") == 0,
            "exec: parent keeps running after the child execs");
 
+    /* --- environment (builtins set/unset/env + syscall 23). The shell
+     * sets QW_TEST; envtest reads it via sys_getenv and prints it
+     * through stdout, which "> file" captures. unset removes it; env
+     * lists the table; setting the same name again replaces the value. --- */
+
+    shell_exec("set QW_TEST=hello123");
+    shell_exec("/bin/envtest > /tmp/env1.txt");
+    node = fs_resolve("/tmp/env1.txt", 0);
+    expect(node > 0 && file_text(node, buf, sizeof(buf)) == 15 &&
+           strcmp(buf, "value=hello123\n") == 0,
+           "env: set + getenv reads the value");
+    shell_exec("unset QW_TEST");
+    shell_exec("/bin/envtest > /tmp/env2.txt");
+    node = fs_resolve("/tmp/env2.txt", 0);
+    expect(node > 0 && file_text(node, buf, sizeof(buf)) == 8 &&
+           strcmp(buf, "missing\n") == 0,
+           "env: unset removes the variable");
+    shell_exec("set QW_TEST=abc");
+    shell_exec("env > /tmp/env3.txt");
+    node = fs_resolve("/tmp/env3.txt", 0);
+    expect(node > 0 && file_text(node, buf, sizeof(buf)) == 12 &&
+           strcmp(buf, "QW_TEST=abc\n") == 0,
+           "env: env lists the table");
+    shell_exec("set QW_TEST=xyz");
+    shell_exec("/bin/envtest > /tmp/env4.txt");
+    node = fs_resolve("/tmp/env4.txt", 0);
+    expect(node > 0 && file_text(node, buf, sizeof(buf)) == 10 &&
+           strcmp(buf, "value=xyz\n") == 0,
+           "env: set replaces an existing value");
+
     /* --- multiuser + permissions: mode-bit enforcement, password su,
      * chmod/chown. The password files are created as ROOT before the
      * switch to the user (the user cannot write /tmp), and su reads the

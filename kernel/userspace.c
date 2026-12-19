@@ -21,6 +21,7 @@ extern uint8_t blob_tee_start[],   blob_tee_end[];
 extern uint8_t blob_find_start[],  blob_find_end[];
 extern uint8_t blob_forktest_start[], blob_forktest_end[];
 extern uint8_t blob_exectest_start[], blob_exectest_end[];
+extern uint8_t blob_envtest_start[], blob_envtest_end[];
 extern uint8_t blob_mkdir_start[], blob_mkdir_end[];
 extern uint8_t blob_rmdir_start[], blob_rmdir_end[];
 extern uint8_t blob_touch_start[], blob_touch_end[];
@@ -55,6 +56,7 @@ static struct user_blob blobs[] = {
     { "find",  blob_find_start,  blob_find_end },
     { "forktest", blob_forktest_start, blob_forktest_end },
     { "exectest", blob_exectest_start, blob_exectest_end },
+    { "envtest", blob_envtest_start, blob_envtest_end },
     { "mkdir", blob_mkdir_start, blob_mkdir_end },
     { "rmdir", blob_rmdir_start, blob_rmdir_end },
     { "touch", blob_touch_start, blob_touch_end },

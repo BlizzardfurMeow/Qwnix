@@ -178,8 +178,17 @@ exc_stub_table:
 %assign v 0
 %rep 32
     %assign ec 4
-    %if v == 8 or v == 10 or v == 11 or v == 12 or v == 13 or v == 14
-        %assign ec 8        ; vectors that push an error code
+    ; Vectors 10-14 (#TS #NP #SS #GP #PF) push an error code, so the
+    ; interrupted code's CS sits at [esp+8] instead of [esp+4]. Written
+    ; as nested %if comparisons: nasm has no `or` operator in %if
+    ; expressions - the old `v == 8 or v == 10 or ...` was truncated
+    ; after `v == 8` (trailing-garbage warning), silently selecting the
+    ; wrong vector: #DF (8) pushes NO error code, and the real
+    ; error-code vectors kept reading EIP&3 instead of CS&3.
+    %if v >= 10
+        %if v <= 14
+            %assign ec 8
+        %endif
     %endif
     EXCSTUB v, ec
     %assign v v + 1

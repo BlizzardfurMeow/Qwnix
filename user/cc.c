@@ -785,7 +785,8 @@ static const struct { const char *n; int v; } sysmap[] = {
     { "sys_unlink", 10 },{ "sys_rename", 11 }, { "sys_opendir", 12 },
     { "sys_readdir", 13 },{ "sys_stat", 14 },  { "sys_date", 15 },
     { "sys_rmdir", 16 }, { "sys_fsstat", 17 }, { "sys_chmod", 18 },
-    { "sys_chown", 19 },
+    { "sys_chown", 19 }, { "sys_fork", 20 },  { "sys_wait", 21 },
+    { "sys_exec", 22 },  { "sys_getenv", 23 },
 };
 
 static int syscall_number(const char *nm)

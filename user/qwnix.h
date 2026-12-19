@@ -36,6 +36,7 @@
 #define SYS_FORK     20
 #define SYS_WAIT     21
 #define SYS_EXEC     22
+#define SYS_GETENV   23
 
 #define O_RDONLY  0x0000
 #define O_WRONLY  0x0001
@@ -121,5 +122,11 @@ static inline int sys_fork(void)    { return sys_call3(SYS_FORK, 0, 0, 0); }
 static inline int sys_wait(int pid) { return sys_call3(SYS_WAIT, pid, 0, 0); }
 static inline int sys_exec(const char *path, char **argv)
 { return sys_call3(SYS_EXEC, (int)(long)path, (int)(long)argv, 0); }
+/* getenv(name, buf, len): copy the value of an environment variable
+ * (set by the shell's `set` builtin) into buf, NUL-terminated and
+ * truncated to len-1 bytes; returns the value's full length, or
+ * -ENOENT if the name is not set. */
+static inline int sys_getenv(const char *name, char *buf, int len)
+{ return sys_call3(SYS_GETENV, (int)(long)name, (int)(long)buf, len); }
 
 #endif /* QWNIX_H */

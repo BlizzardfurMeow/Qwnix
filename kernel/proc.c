@@ -619,6 +619,109 @@ static int sys_date(char *buf, int buflen)
 }
 
 /* ------------------------------------------------------------------ */
+/* Environment table (shell set/unset/env, syscall SYS_GETENV)         */
+/* ------------------------------------------------------------------ */
+
+/* Kernel-global NAME=VALUE table - same sharing model as the fd table
+ * and cwd: every task sees the same variables, so fork/exec inheritance
+ * is automatic (no per-task copy). The shell's set/unset/env built-ins
+ * mutate it; programs read it through sys_getenv. */
+static char env_names[ENV_MAX][ENV_NAME_MAX];
+static char env_vals[ENV_MAX][ENV_VAL_MAX];
+static int  env_n = 0;
+
+/* Find a variable by name; returns the row index or -1. */
+static int env_find(const char *name)
+{
+    for (int i = 0; i < env_n; i++)
+        if (strcmp(env_names[i], name) == 0)
+            return i;
+    return -1;
+}
+
+int env_set(const char *name, const char *value)
+{
+    if (!name || !value)
+        return -EINVAL;
+    int nl = strlen(name);
+    int vl = strlen(value);
+    if (nl < 1 || nl >= ENV_NAME_MAX || vl >= ENV_VAL_MAX)
+        return -EINVAL;
+    int i = env_find(name);
+    if (i >= 0) {                       /* replace */
+        strcpy(env_vals[i], value);
+        return 0;
+    }
+    if (env_n >= ENV_MAX)
+        return -ENFILE;
+    strcpy(env_names[env_n], name);
+    strcpy(env_vals[env_n], value);
+    env_n++;
+    return 0;
+}
+
+int env_unset(const char *name)
+{
+    int i = env_find(name);
+    if (i < 0)
+        return -ENOENT;
+    /* swap-remove: keep the table dense */
+    if (i < env_n - 1) {
+        strcpy(env_names[i], env_names[env_n - 1]);
+        strcpy(env_vals[i], env_vals[env_n - 1]);
+    }
+    env_n--;
+    return 0;
+}
+
+int env_get(const char *name, char *buf, int len)
+{
+    if (!name || !buf || len < 1)
+        return -EINVAL;
+    int i = env_find(name);
+    if (i < 0)
+        return -ENOENT;
+    int vl = strlen(env_vals[i]);
+    int c = vl < len - 1 ? vl : len - 1;
+    memcpy(buf, env_vals[i], (uint32_t)c);
+    buf[c] = 0;
+    return vl;
+}
+
+int env_count(void)
+{
+    return env_n;
+}
+
+int env_list(char *buf, int len)
+{
+    int n = 0;
+    for (int i = 0; i < env_n; i++) {
+        int need = strlen(env_names[i]) + 1 + strlen(env_vals[i]) + 1;
+        if (n + need > len)
+            break;
+        int l = strlen(env_names[i]);
+        memcpy(buf + n, env_names[i], (uint32_t)l);
+        n += l;
+        buf[n++] = '=';
+        l = strlen(env_vals[i]);
+        memcpy(buf + n, env_vals[i], (uint32_t)l);
+        n += l;
+        buf[n++] = '\n';
+    }
+    return n;
+}
+
+/* getenv(name, buf, len): copy the value of an environment variable
+ * into the caller's buffer (NUL-terminated; truncated to len-1 bytes
+ * when it does not fit) and return its full length. -ENOENT when the
+ * name is not set. */
+static int sys_getenv(const char *name, char *buf, int len)
+{
+    return env_get(name, buf, len);
+}
+
+/* ------------------------------------------------------------------ */
 /* Syscall dispatch                                                    */
 /* ------------------------------------------------------------------ */
 
@@ -649,6 +752,7 @@ int syscall_dispatch(int eax, int ebx, int ecx, int edx,
     case SYS_FORK:    rc = sched_fork(gprs);           break;
     case SYS_WAIT:    rc = sched_wait_user(ebx, gprs); break;
     case SYS_EXEC:    rc = sched_exec_user((const char *)ebx, (char **)ecx); break;
+    case SYS_GETENV:  rc = sys_getenv((const char *)ebx, (char *)ecx, edx); break;
     default:          rc = -EINVAL;                    break;
     }
     in_syscall--;

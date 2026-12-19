@@ -45,6 +45,8 @@ global blob_forktest_start
 global blob_forktest_end
 global blob_exectest_start
 global blob_exectest_end
+global blob_envtest_start
+global blob_envtest_end
 global blob_mkdir_start
 global blob_mkdir_end
 global blob_rmdir_start
@@ -147,6 +149,10 @@ blob_forktest_end:
 blob_exectest_start:
     incbin "build/exectest.elf"
 blob_exectest_end:
+
+blob_envtest_start:
+    incbin "build/envtest.elf"
+blob_envtest_end:
 
 blob_mkdir_start:
     incbin "build/mkdir.elf"

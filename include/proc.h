@@ -33,6 +33,7 @@
  *   SYS_FORK    20  fork()            -> child pid, or 0 in the child
  *   SYS_WAIT    21  wait(pid)         -> child exit status (blocks)
  *   SYS_EXEC    22  exec(path, argv)  -> replace this program; never returns
+ *   SYS_GETENV  23  getenv(name, buf, len) -> value length, or -ENOENT
  *
  * open flags: O_RDONLY 0, O_WRONLY 1, O_RDWR 2, O_CREAT 0x400,
  * O_APPEND 0x800. Every path syscall enforces the owner/group/other
@@ -58,6 +59,7 @@
 #define SYS_FORK     20
 #define SYS_WAIT     21
 #define SYS_EXEC     22
+#define SYS_GETENV   23
 
 /* Interrupt vector used by the ring-3 syscall stub. int 0x80 collides with
  * Intel's reserved 0x80 (double-fault) vector, which QEMU's TCG decodes as
@@ -125,5 +127,22 @@ void proc_fd_init(void);
 /* Shell syncs the syscall cwd with its own before running programs. */
 void proc_set_cwd(int node);
 int  proc_get_cwd(void);
+
+/* --- environment table (shell set/unset/env builtins, syscall 23) ---
+ * Kernel-global NAME=VALUE table, like the fd table and cwd: every task
+ * sees the same variables, so inheritance across fork/exec is automatic.
+ * env_set replaces an existing name or appends; a full table is ENFILE.
+ * env_get copies the value (NUL-terminated, truncated to len-1 bytes)
+ * into buf and returns its length, or -ENOENT. env_list fills buf with
+ * "NAME=VALUE\n" lines up to len bytes and returns the byte count. */
+#define ENV_MAX      16      /* variable cap */
+#define ENV_NAME_MAX 32      /* name limit (with NUL) */
+#define ENV_VAL_MAX  96      /* value limit (with NUL) */
+
+int  env_set(const char *name, const char *value);
+int  env_unset(const char *name);
+int  env_get(const char *name, char *buf, int len);
+int  env_count(void);
+int  env_list(char *buf, int len);
 
 #endif /* PROC_H */
